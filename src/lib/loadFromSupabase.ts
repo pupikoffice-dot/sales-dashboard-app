@@ -221,6 +221,19 @@ export async function fetchYearInfos(): Promise<YearInfo[]> {
     .filter(r => r.company && Number.isInteger(r.year))
 }
 
+/**
+ * The database's cheap "has anything the download reads changed?" token (see savedCopy.ts), or null when it cannot be
+ * had (function missing on this database, call failed, no access). null always means "download".
+ */
+export async function fetchDashboardDataVersion(): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.rpc('get_dashboard_data_version')
+    return !error && typeof data === 'string' && data ? data : null
+  } catch {
+    return null
+  }
+}
+
 /** Decoded, date-normalised sales rows of one older year. */
 export function rowsFromYearWire(wire: YearWire): SalesRow[] {
   return wire.pages.flatMap(decodeSalesPage).map(normalizeSalesRowDates)

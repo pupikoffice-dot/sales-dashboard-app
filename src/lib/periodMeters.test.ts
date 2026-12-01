@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeMarginMeters, computePeriodMeters, withGrow } from './periodMeters'
+import { computeMarginMeters, computeMonthlyMeters, computePeriodMeters, withGrow } from './periodMeters'
 import type { SalesRow } from '../types/dashboard'
 
 const row = (company: string, date: string, cash: number): SalesRow =>
@@ -86,5 +86,32 @@ describe('withGrow', () => {
     const m = computePeriodMeters(rows, new Set(withGrow(['pupik'])), '2026-11-16')
     expect(m.year.goal).toBe(150)
     expect(m.year.done).toBe(120)
+  })
+})
+
+describe('computeMonthlyMeters', () => {
+  // Client card: net sales per month only. Pace = last year's whole months before today's month + day share of this month.
+  const months = [
+    { year: 2025, month: 1, value: 300 },
+    { year: 2025, month: 10, value: 100 },
+    { year: 2025, month: 11, value: 200 },
+    { year: 2025, month: 12, value: 200 },
+    { year: 2026, month: 1, value: 400 },
+    { year: 2026, month: 10, value: 150 },
+    { year: 2026, month: 11, value: 50 },
+  ]
+  const m = computeMonthlyMeters(months, '2026-11-15')
+  it('year goal is last year in full and done is this year so far', () => {
+    expect(m.year.goal).toBe(800)
+    expect(m.year.done).toBe(600)
+    expect(m.year.pct).toBe(75)
+  })
+  it('pace marker counts the same share of the current month', () => {
+    // Jan 300 + Oct 100 + half of Nov (15 of 30 days) 100
+    expect(m.year.lyToDate).toBe(500)
+  })
+  it('quarter is Q4 only', () => {
+    expect(m.quarter.goal).toBe(500)
+    expect(m.quarter.done).toBe(200)
   })
 })

@@ -8,7 +8,7 @@ import { useLocale } from '../context/LocaleContext'
 import { useTheme } from '../context/ThemeContext'
 import { useSkin } from '../context/SkinContext'
 import { usePreview } from '../context/PreviewContext'
-import { useDashboardData } from '../hooks/useDashboardData'
+import { requestFullDashboardReload, useDashboardData } from '../hooks/useDashboardData'
 import { canShowModule } from '../lib/permissions'
 import { navLabel } from '../i18n'
 import { PreviewBanner } from '../components/admin/PreviewBanner'
@@ -186,6 +186,7 @@ export function DashboardLayout() {
   const debtCount = debtRows.length
 
   function refreshData() {
+    requestFullDashboardReload() // the Refresh button always downloads for real
     queryClient.invalidateQueries({ queryKey: ['dashboard-data'] })
   }
 
