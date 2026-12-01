@@ -7,6 +7,7 @@ import { Kpi, PurchaseSearchBar, useDebounced } from '../../components/rnd/Purch
 import { SortTh, useSortedRows } from '../../components/rnd/sortRows'
 import { ComparisonTable } from '../../components/rnd/ComparisonTable'
 import { ClientItemSales } from '../../components/rnd/ClientItemSales'
+import { ClientProgressMeters } from '../../components/rnd/ClientProgressMeters'
 import { DealsPerRangeView } from '../../components/rnd/DealsPerRangeView'
 import { fetchClientDealsPerRange } from '../../lib/dealsPerRange'
 import { MarginNote } from '../../components/rnd/marginShared'
@@ -17,7 +18,7 @@ import { debtRowTotal } from '../../lib/debtMetrics'
 import { canShowOversiteModule } from '../../lib/oversiteModuleGate'
 import { useLocale } from '../../context/LocaleContext'
 import { attachMargin, fmtPct, hasMarginData, marginOf, type CostCover } from '../../lib/grossMargin'
-import { fetchClientCardMargin } from '../../lib/grossMarginApi'
+import { fetchClientCardMargin, fetchClientSamePeriod } from '../../lib/grossMarginApi'
 import { usePreview } from '../../context/PreviewContext'
 import { fmt0 } from '../../lib/format'
 import { fmtK } from '../../lib/stockByBrand'
@@ -30,6 +31,7 @@ import {
   searchChains,
   fetchCreditCheck,
   changeLabel,
+  changePct,
   throughLabel,
   lastMonthKeys,
   rateWithoutReissue,
@@ -166,10 +168,55 @@ export function ClientCardPage() {
   const marginData = marginQ.data ?? null
   const hasM = hasMarginData(marginData?.years ?? [])
   const margin12 = marginOf({ cost: marginData?.cost12, covered: marginData?.covered12 }, data ? data.sold12 - data.returned12 : null)
-  const yearRows = useMemo(
-    () => attachMargin(data?.years ?? [], marginData?.years, y => y.y, e => e.y, y => y.sold - y.returned),
-    [data, marginData],
+  // Each year against the year before it (sales and margin). The current year is only partly through, so its change
+  // against the full previous year is not a like-for-like comparison: the progress bars above cover that.
+  // Same months of every year (January to the last full month), so each year is compared with the one before like for like.
+  const sameQ = useQuery({
+    queryKey: ['client-same-period', company, clientId, asUser],
+    queryFn: () => fetchClientSamePeriod(company as string, clientId as string, asUser),
+    enabled: !!company && !!clientId,
+    staleTime: 5 * 60 * 1000,
+  })
+  const sameLbl = sameQ.data ? throughLabel(sameQ.data.throughMonth, monthNames) : ''
+  const yearRows = useMemo(() => {
+    const base = attachMargin(data?.years ?? [], marginData?.years, y => y.y, e => e.y, y => y.sold - y.returned)
+    const same = new Map((sameQ.data?.years ?? []).map(s => [s.y, s]))
+    const sameMargin = (y: number): number | null => {
+      const s = same.get(y)
+      return s && s.cost != null && s.covered != null ? s.covered - s.cost : null
+    }
+    return base.map(y => {
+      const net = same.get(y.y)?.net ?? null
+      const prev = same.get(y.y - 1)?.net ?? null
+      const m = sameMargin(y.y)
+      const pm = sameMargin(y.y - 1)
+      return {
+        ...y,
+        sameNet: net,
+        prevSameNet: prev,
+        chg: net != null && prev != null ? changePct(net, prev) : null,
+        sameMargin: m,
+        prevSameMargin: pm,
+        marginChg: m != null && pm != null ? changePct(m, pm) : null,
+      }
+    })
+  }, [data, marginData, sameQ.data])
+  // Progress against last year: today's date, the card's monthly net sales and (if the user may see costs) monthly margin.
+  const todayStr = useMemo(() => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }, [])
+  const salesMonths = useMemo(() => (data?.months ?? []).map(m => ({ year: m.y, month: m.m, value: Number(m.cash) || 0 })), [data])
+  const marginMonths = useMemo(
+    () => (hasM ? (marginData?.months ?? []).map(m => ({ year: m.y, month: m.m, value: (Number(m.covered) || 0) - (Number(m.cost) || 0) })) : null),
+    [hasM, marginData],
   )
+  // Gross margin January to the last full month, this year and last year (same period as the sales tile).
+  const marginVs = useMemo(() => {
+    if (!vs.data || !marginMonths) return null
+    const sum = (year: number) => marginMonths.filter(m => m.year === year && m.month <= vs.data!.throughMonth).reduce((a, m) => a + m.value, 0)
+    return { cy: sum(vs.data.year), ly: sum(vs.data.prevYear) }
+  }, [vs.data, marginMonths])
   const chainRows = useMemo(
     () => (chains.data ?? []).map(c => ({ id: c.id, name: c.name, stores: c.stores, cash12: c.cash12, last: c.last })),
     [chains.data],
@@ -222,6 +269,10 @@ export function ClientCardPage() {
     {
       margin: y => y.margin,
       marginPct: y => y.marginPct,
+      sameNet: y => y.sameNet,
+      chg: y => y.chg,
+      sameMargin: y => y.sameMargin,
+      marginChg: y => y.marginChg,
       year: y => y.y,
       sold: y => y.sold,
       returned: y => y.returned,
@@ -454,6 +505,15 @@ export function ClientCardPage() {
                   tone={vs.data.cy.sold - vs.data.cy.returned >= vs.data.ly.sold - vs.data.ly.returned ? 'grn' : 'amber'}
                   hint={t('pc.client.netCashHint', { y: vs.data.year, py: vs.data.prevYear })}
                 />
+                {marginVs ? (
+                  <Kpi
+                    label={t('pc.client.marginThrough', { through: throughLabel(vs.data.throughMonth, monthNames) })}
+                    value={fmt0(marginVs.cy)}
+                    note={t('pc.kpi.lastYearChange', { ly: fmt0(marginVs.ly), chg: changeLabel(marginVs.cy, marginVs.ly, t('pc.new')) })}
+                    tone={marginVs.cy >= marginVs.ly ? 'grn' : 'amber'}
+                    hint={t('gm.hint')}
+                  />
+                ) : null}
                 <Kpi
                   label={t('pc.client.rateThrough', { through: throughLabel(vs.data.throughMonth, monthNames) })}
                   value={(() => {
@@ -473,6 +533,10 @@ export function ClientCardPage() {
                 <MarginNote visible coverage={margin12.coverage} />
               </div>
             ) : null}
+            <section className="hub-card hub-span-12">
+              <div className="hub-card-hdr"><h3>{t('pc.client.progress')}</h3></div>
+              <ClientProgressMeters sales={salesMonths} margin={marginMonths} todayStr={todayStr} />
+            </section>
             <section className="hub-card hub-span-8">
               <div className="hub-card-hdr"><h3>{t('pc.client.netCashByMonth')}</h3></div>
               {charts ? <HubChart config={charts.monthly} height={240} label={t('pc.client.netCashAria')} minWidth={560} /> : null}
@@ -689,7 +753,11 @@ export function ClientCardPage() {
                     <tr>
                       <SortTh label={t('pc.col.year')} k="year" left sort={yearSort.sort} onSort={yearSort.onSort} />
                       <SortTh label={t('pc.col.sold')} k="sold" sort={yearSort.sort} onSort={yearSort.onSort} />
+                      {sameQ.data ? <SortTh label={t('pc.col.sameSales', { through: sameLbl })} k="sameNet" sort={yearSort.sort} onSort={yearSort.onSort} title={t('pc.col.vsPrevHint')} /> : null}
+                      {sameQ.data ? <SortTh label={t('pc.col.vsPrev', { through: sameLbl })} k="chg" sort={yearSort.sort} onSort={yearSort.onSort} title={t('pc.col.vsPrevHint')} /> : null}
                       {hasM ? <SortTh label={t('gm.col.margin')} k="margin" sort={yearSort.sort} onSort={yearSort.onSort} title={t('gm.hint')} /> : null}
+                      {hasM && sameQ.data ? <SortTh label={t('pc.col.sameMargin', { through: sameLbl })} k="sameMargin" sort={yearSort.sort} onSort={yearSort.onSort} title={t('pc.col.vsPrevHint')} /> : null}
+                      {hasM && sameQ.data ? <SortTh label={t('pc.col.marginVsPrev', { through: sameLbl })} k="marginChg" sort={yearSort.sort} onSort={yearSort.onSort} title={t('pc.col.vsPrevHint')} /> : null}
                       {hasM ? <SortTh label={t('gm.col.marginPct')} k="marginPct" sort={yearSort.sort} onSort={yearSort.onSort} title={t('gm.hint')} /> : null}
                       <SortTh label={t('pc.col.returned')} k="returned" sort={yearSort.sort} onSort={yearSort.onSort} />
                       <SortTh label={t('pc.col.returnRate')} k="rate" sort={yearSort.sort} onSort={yearSort.onSort} />
@@ -703,7 +771,11 @@ export function ClientCardPage() {
                         <tr key={y.y}>
                           <td style={{ textAlign: 'left' }}>{y.y}</td>
                           <td>{fmt0(y.sold)}</td>
+                          {sameQ.data ? <td>{y.sameNet == null ? '—' : fmt0(y.sameNet)}</td> : null}
+                          {sameQ.data ? <td>{y.sameNet == null || y.prevSameNet == null ? '—' : changeLabel(y.sameNet, y.prevSameNet, t('pc.new'))}</td> : null}
                           {hasM ? <td>{y.margin == null ? '—' : fmt0(y.margin)}</td> : null}
+                          {hasM && sameQ.data ? <td>{y.sameMargin == null ? '—' : fmt0(y.sameMargin)}</td> : null}
+                          {hasM && sameQ.data ? <td>{y.sameMargin == null || y.prevSameMargin == null ? '—' : changeLabel(y.sameMargin, y.prevSameMargin, t('pc.new'))}</td> : null}
                           {hasM ? <td>{fmtPct(y.marginPct)}</td> : null}
                           <td>{fmt0(y.returned)}</td>
                           <td>{r == null ? '—' : `${(r * 100).toFixed(1)}%`}</td>

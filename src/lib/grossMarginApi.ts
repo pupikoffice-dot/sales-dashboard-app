@@ -48,6 +48,14 @@ export interface ClientCardMargin {
 export const fetchClientCardMargin = (company: string, clientId: string, asUser?: string | null) =>
   call<ClientCardMargin>('get_client_card_margin', { p_company: company, p_client_id: clientId, p_as: asUser ?? null })
 
+/** Every year over the same months (January to the last full month): sales always, cost/covered only when costs may be seen. */
+export interface ClientSamePeriod {
+  throughMonth: number
+  years: Array<{ y: number; net: number | null; cost: number | null; covered: number | null }>
+}
+export const fetchClientSamePeriod = (company: string, clientId: string, asUser?: string | null) =>
+  call<ClientSamePeriod>('get_client_same_period', { p_company: company, p_client_id: clientId, p_as: asUser ?? null })
+
 export interface ItemCardMargin {
   cost12: number | null
   covered12: number | null

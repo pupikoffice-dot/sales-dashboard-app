@@ -11,6 +11,7 @@ import { fetchDashboardLoader } from '../lib/parseDashboardLoader'
 import {
   dashboardDataFromWire,
   defaultYears,
+  fetchDashboardDataVersion,
   fetchDashboardWire,
   fetchYearInfos,
   fetchYearWire,
@@ -26,6 +27,7 @@ import {
   writeDashboardCache,
   writeYearCache,
 } from '../lib/dashboardCache'
+import { canReuseSavedCopy } from '../lib/savedCopy'
 import { yearLoadStore, useYearLoadState } from '../lib/yearLoadStore'
 import { supabase } from '../lib/supabase'
 import { normalizeSalesDate } from '../lib/salesDate'
@@ -111,8 +113,26 @@ async function loadDashboardData(
     return withFilterIndex(data)
   }
 
-  const wire = await fetchDashboardWire()
-  if (userId) void saveWire(userId, wire)
+  // Skip the download when the database says nothing it reads has changed since the copy kept on this device
+  // (and that copy is young and covers the same years). The version is read BEFORE downloading, so a change that
+  // lands during the download is picked up on the next check, never missed. Any doubt means a normal download.
+  const forced = forceFullReload
+  forceFullReload = false
+  let wire: DashboardWire | null = null
+  let version: string | null = null
+  if (userId) {
+    version = await fetchDashboardDataVersion()
+    if (version && !forced) {
+      const saved = await readDashboardCache<DashboardWire>(userId)
+      if (saved && canReuseSavedCopy({ savedAt: saved.savedAt, version: saved.version, years: saved.value.years }, version, defaultYears())) {
+        wire = saved.value
+      }
+    }
+  }
+  if (!wire) {
+    wire = await fetchDashboardWire()
+    if (userId) void saveWire(userId, wire, version)
+  }
   const fresh = dashboardDataFromWire(wire)
   const covered = wire.years ?? null
   // Older years the user already opened this session stay in place while the newest two refresh.
@@ -124,10 +144,16 @@ async function loadDashboardData(
 }
 
 /** Keep the download on this device, but only while the same user is still signed in. */
-async function saveWire(userId: string, wire: DashboardWire): Promise<void> {
+async function saveWire(userId: string, wire: DashboardWire, version: string | null): Promise<void> {
   const { data } = await supabase.auth.getSession()
   if (data.session?.user.id !== userId) return
-  await writeDashboardCache(userId, wire)
+  await writeDashboardCache(userId, wire, version)
+}
+
+/** Set by the Refresh button: the next load must download for real, whatever the data version says. */
+let forceFullReload = false
+export function requestFullDashboardReload(): void {
+  forceFullReload = true
 }
 
 export function useDashboardData() {
@@ -181,7 +207,9 @@ export function useDashboardData() {
     queryKey: infosKey,
     queryFn: fetchYearInfos,
     staleTime: 5 * 60 * 1000,
-    enabled: enabled && useSupabaseData,
+    // Only needed for the older-year pickers: wait until the main download has finished, so the two
+    // do not compete for the database (the years count alone scans the whole sales table).
+    enabled: enabled && useSupabaseData && q.isSuccess && !q.isFetching,
   })
   const loadedYears = q.data?.loadedYears ?? null
 

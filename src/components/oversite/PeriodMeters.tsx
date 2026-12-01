@@ -138,7 +138,7 @@ export function PeriodMeters({
   )
 }
 
-function Meter({
+export function Meter({
   title,
   goalLbl,
   doneYear,

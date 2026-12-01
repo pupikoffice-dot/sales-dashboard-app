@@ -100,6 +100,23 @@ export interface MarginMonth {
   covered: number | null | undefined
 }
 
+export interface MonthValue {
+  year: number
+  month: number
+  value: number
+}
+
+/**
+ * The same meters from plain monthly totals (a client card has net sales per month, not per day): the pace marker is
+ * last year's whole months before today's month plus the same share of the current month as the days passed.
+ */
+export function computeMonthlyMeters(months: readonly MonthValue[], todayStr: string): PeriodMeters {
+  return computeMarginMeters(
+    months.map(m => ({ year: m.year, month: m.month, cost: 0, covered: m.value })),
+    todayStr,
+  )
+}
+
 /**
  * Same meters for gross margin (covered sales - cost, items without a cost left out, see grossMargin.ts).
  * Margins exist per month only, so the pace marker takes last year's whole months before today's month

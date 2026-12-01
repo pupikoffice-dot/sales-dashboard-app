@@ -118,14 +118,15 @@ async function writeEntry(userId: string, key: string, value: unknown, fingerpri
   }
 }
 
-export async function readDashboardCache<T>(userId: string): Promise<{ value: T; savedAt: number } | null> {
+/** `version` = the database's data version that was current just before this copy was downloaded (see savedCopy.ts). */
+export async function readDashboardCache<T>(userId: string): Promise<{ value: T; savedAt: number; version?: string } | null> {
   const hit = await readEntry<T>(userId, baseKey(userId))
   if (!hit || Date.now() - hit.savedAt > CACHE_MAX_AGE_MS) return null
-  return { value: hit.value, savedAt: hit.savedAt }
+  return { value: hit.value, savedAt: hit.savedAt, version: hit.fingerprint }
 }
 
-export async function writeDashboardCache<T>(userId: string, value: T): Promise<void> {
-  await writeEntry(userId, baseKey(userId), value)
+export async function writeDashboardCache<T>(userId: string, value: T, version?: string | null): Promise<void> {
+  await writeEntry(userId, baseKey(userId), value, version ?? undefined)
 }
 
 /** An older year kept on this device, or null when it is missing or its fingerprint no longer matches. */
