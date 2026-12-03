@@ -34,6 +34,9 @@ const ClassesPage = lazy(() => import('./pages/admin/ClassesPage').then(m => ({ 
 const ModulesPage = lazy(() => import('./pages/admin/ModulesPage').then(m => ({ default: m.ModulesPage })))
 const ChainsPage = lazy(() => import('./pages/admin/ChainsPage').then(m => ({ default: m.ChainsPage })))
 const DataHealthPage = lazy(() => import('./pages/admin/DataHealthPage').then(m => ({ default: m.DataHealthPage })))
+const ReturnReasonsPage = lazy(() => import('./pages/admin/tables/ReturnReasonsPage').then(m => ({ default: m.ReturnReasonsPage })))
+const DataReportsPage = lazy(() => import('./pages/admin/tables/DataReportsPage').then(m => ({ default: m.DataReportsPage })))
+const TimeReportsPage = lazy(() => import('./pages/admin/tables/TimeReportsPage').then(m => ({ default: m.TimeReportsPage })))
 
 function HomeRedirect() {
   const { access, loading } = useDashboardAccess()
@@ -85,6 +88,9 @@ function ProtectedApp() {
         {isSuperAdmin && <Route path="admin/modules" element={<ModulesPage />} />}
         {isSuperAdmin && <Route path="admin/chains" element={<ChainsPage />} />}
         {canManageUsers && <Route path="admin/data-health" element={<DataHealthPage />} />}
+        {canManageUsers && <Route path="admin/tables/return-reasons" element={<ReturnReasonsPage />} />}
+        {canManageUsers && <Route path="admin/tables/data-reports" element={<DataReportsPage />} />}
+        {canManageUsers && <Route path="admin/tables/time-reports" element={<TimeReportsPage />} />}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

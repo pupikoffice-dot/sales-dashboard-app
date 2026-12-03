@@ -355,6 +355,28 @@ export function DashboardLayout() {
               )}
             </NavLink>
             )}
+            {canManageUsers && (
+              <>
+                <div className="sidebar-label" style={{ marginTop: 8 }}>
+                  {t('nav.adminTables')}
+                </div>
+                {([
+                  ['/admin/tables/return-reasons', 'nav.adminReturnReasons'],
+                  ['/admin/tables/data-reports', 'nav.adminDataReports'],
+                  ['/admin/tables/time-reports', 'nav.adminTimeReports'],
+                ] as const).map(([to, key]) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    onClick={() => setSidebarOpen(false)}
+                    className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
+                  >
+                    <NavIcon id={key} />
+                    <span className="nav-txt">{t(key)}</span>
+                  </NavLink>
+                ))}
+              </>
+            )}
           </>
         )}
       </nav>
@@ -575,6 +597,9 @@ const NAV_ICONS: Record<string, string> = {
   'nav.adminModules': '🧩',
   'nav.adminDataHealth': '🩺',
   'nav.adminChains': '🔗',
+  'nav.adminReturnReasons': '↩',
+  'nav.adminDataReports': '🗺',
+  'nav.adminTimeReports': '⏱',
 }
 
 function NavIcon({ id }: { id: string }) {
