@@ -1354,7 +1354,7 @@ export const messages: Record<keyof typeof en, string> = {
   'timeReports.r.other': 'קובץ אחר (לא תועד תזמון)',
   // --- Admin > Return reasons > Uses of returns (ReturnUsesSection) ---
   'returnUses.title': 'שימושי החזרות',
-  'returnUses.intro': 'כל מקום בדשבורד שמשתמש בנתוני החזרות. פתחו שורה כדי לבחור אילו סיבות נחשבות החזרה באותו מקום. ההגדרות הן לפי חברה. דבר לא משתנה עד שמבטלים סימון.',
+  'returnUses.intro': 'כל מקום בדשבורד שמשתמש בנתוני החזרות. פתחו שורה כדי לבחור אילו סיבות נחשבות החזרה באותו מקום. ההגדרות הן לפי חברה. דבר לא משתנה עד הלחיצה על שמירה.',
   'returnUses.col.place': 'מקום',
   'returnUses.col.where': 'מה מוצג',
   'returnUses.col.status': 'מצב',

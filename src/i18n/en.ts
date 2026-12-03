@@ -1353,7 +1353,7 @@ export const messages = {
   'timeReports.r.other': 'Other file (no schedule written down)',
   // --- Admin > Return reasons > Uses of returns (ReturnUsesSection) ---
   'returnUses.title': 'Uses of returns',
-  'returnUses.intro': 'Every place in the dashboard that uses return data. Open a row to choose which reasons count as a return in that place. Settings are per company. Nothing changes until you untick something.',
+  'returnUses.intro': 'Every place in the dashboard that uses return data. Open a row to choose which reasons count as a return in that place. Settings are per company. Nothing changes until you press Save.',
   'returnUses.col.place': 'Place',
   'returnUses.col.where': 'What it shows',
   'returnUses.col.status': 'Status',
