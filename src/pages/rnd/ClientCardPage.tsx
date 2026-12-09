@@ -10,6 +10,7 @@ import { ClientItemSales } from '../../components/rnd/ClientItemSales'
 import { ClientProgressMeters } from '../../components/rnd/ClientProgressMeters'
 import { DealsPerRangeView } from '../../components/rnd/DealsPerRangeView'
 import { fetchClientDealsPerRange } from '../../lib/dealsPerRange'
+import { fetchCardFlags } from '../../lib/clientFlags'
 import { MarginNote } from '../../components/rnd/marginShared'
 import { useDashboardAccess } from '../../context/DashboardAccessContext'
 import { useAuth } from '../../context/AuthContext'
@@ -136,6 +137,14 @@ export function ClientCardPage() {
     queryFn: () => fetchClientCard(company as string, clientId as string, asUser),
     enabled: !!company && !!clientId,
     staleTime: 5 * 60 * 1000,
+  })
+
+  // Open flags (admin-set problems such as a payment problem). The database applies the same access check as the card.
+  const flagsQ = useQuery({
+    queryKey: ['client-card-flags', company, clientId, asUser],
+    queryFn: () => fetchCardFlags(company as string, clientId as string, asUser),
+    enabled: !!company && !!clientId,
+    staleTime: 60 * 1000,
   })
 
   const credit = useQuery({
@@ -462,6 +471,17 @@ export function ClientCardPage() {
               <small>{t('pc.client.chainNote')}</small>
             ) : null}
           </div>
+          {flagsQ.data?.length ? (
+            <div role="alert" style={{ border: '1px solid #c62828', background: 'rgba(198,40,40,0.08)', borderRadius: 6, padding: '8px 12px', marginBottom: 12 }}>
+              <b>⚑ {t('flags.cardTitle')}</b>
+              {flagsQ.data.map(f => (
+                <div key={f.id}>
+                  {data.client.isChain && f.clientName ? `${f.clientName} — ` : ''}
+                  <b>{f.reason}</b>{f.note ? `: ${f.note}` : ''} <small>({new Date(f.createdAt).toLocaleDateString('en-GB', { timeZone: 'Asia/Jerusalem' })})</small>
+                </div>
+              ))}
+            </div>
+          ) : null}
 
           <div className="hub-grid">
             <Kpi label={t('pc.kpi.netCash12')} value={fmt0(data.sold12 - data.returned12)} note={t('pc.client.soldReturned', { sold: fmt0(data.sold12), ret: fmt0(data.returned12) })} tone="grn" />

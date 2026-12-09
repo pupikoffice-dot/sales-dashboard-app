@@ -154,6 +154,7 @@ export function DashboardLayout() {
   }
 
   const visible = MODULE_REGISTRY.filter(m => !m.subpage && canShowModule(access, m.id, effectiveIsSuperAdmin))
+  const showAssistant = canShowModule(access, 'ai_assistant', effectiveIsSuperAdmin)
   const hiddenNav = new Set(access.hiddenSidebar ?? [])
   const visibleMain = visible.filter(m => m.section === 'main' && !hiddenNav.has(sidebarNavHideId(m.id)))
   // Stock used to be a Filter-panel tab; its old hide key keeps hiding it.
@@ -294,6 +295,18 @@ export function DashboardLayout() {
             ))}
           </>
         )}
+        {showAssistant && (
+          <NavLink
+            to="/assistant"
+            onClick={() => setSidebarOpen(false)}
+            title={rail ? t('nav.adminAssistant') : undefined}
+            className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
+            style={{ marginTop: 8 }}
+          >
+            <NavIcon id="nav.adminAssistant" />
+            <span className="nav-txt">{t('nav.adminAssistant')}</span>
+          </NavLink>
+        )}
         {(isSuperAdmin || canManageUsers) && (
           <>
             <div className="sidebar-label" style={{ marginTop: 8 }}>
@@ -364,6 +377,7 @@ export function DashboardLayout() {
                   ['/admin/tables/return-reasons', 'nav.adminReturnReasons'],
                   ['/admin/tables/data-reports', 'nav.adminDataReports'],
                   ['/admin/tables/time-reports', 'nav.adminTimeReports'],
+                  ['/admin/tables/flagged-clients', 'nav.adminFlaggedClients'],
                   ...(isSuperAdmin ? [['/admin/tables/ai-usage', 'nav.adminAiUsage'] as const] : []),
                 ] as const).map(([to, key]) => (
                   <NavLink
@@ -377,16 +391,6 @@ export function DashboardLayout() {
                   </NavLink>
                 ))}
               </>
-            )}
-            {isSuperAdmin && (
-              <NavLink
-                to="/assistant"
-                onClick={() => setSidebarOpen(false)}
-                className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
-              >
-                <NavIcon id="nav.adminAssistant" />
-                <span className="nav-txt">{t('nav.adminAssistant')}</span>
-              </NavLink>
             )}
             {isSuperAdmin && (
               <NavLink
@@ -608,6 +612,7 @@ const NAV_ICONS: Record<string, string> = {
   grp_expenses: '💰',
   rnd_grp_cards: '🗂',
   rnd_grp_import: '🚢',
+  ai_assistant: '✎',
   rnd_client_card: '👥',
   rnd_item_card: '🏷',
   exp_group: '🌐',
@@ -621,6 +626,7 @@ const NAV_ICONS: Record<string, string> = {
   'nav.adminReturnReasons': '↩',
   'nav.adminDataReports': '🗺',
   'nav.adminTimeReports': '⏱',
+  'nav.adminFlaggedClients': '⚑',
   'nav.adminAiUsage': '∑',
   'nav.adminAiSettings': '✦',
   'nav.adminAssistant': '✎',

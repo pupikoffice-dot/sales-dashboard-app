@@ -36,6 +36,11 @@ describe('page permissions', () => {
     expect(exp.every(e => e.superAdminOnly)).toBe(true)
     expect(MODULE_REGISTRY.some(m => (m.id as string) === 'grp_expenses' || m.group === 'grp_expenses')).toBe(false)
   })
+  it('the AI assistant is its own grant: not given by other pages, and never a landing module', () => {
+    expect(canShowModule(access(['rnd_year', 'oversite']), 'ai_assistant')).toBe(false)
+    expect(canShowModule(access(['ai_assistant']), 'ai_assistant')).toBe(true)
+    expect(MODULE_REGISTRY.find(m => m.id === 'ai_assistant')?.subpage).toBe(true)
+  })
   it('a super admin sees every page', () => {
     expect(canShowModule(access([]), 'rnd_year', true)).toBe(true)
   })

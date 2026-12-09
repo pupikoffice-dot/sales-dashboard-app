@@ -58,6 +58,7 @@ const NAV_KEYS: Record<string, MessageKey> = {
   rnd_order_reco: 'nav.rndOrderReco',
   rnd_import_cover: 'nav.rndImportCover',
   rnd_sales_specifics: 'nav.rndSalesSpecifics',
+  ai_assistant: 'nav.adminAssistant',
   grp_expenses: 'nav.grpExpenses',
   rnd_grp_cards: 'nav.grpCards',
   rnd_grp_import: 'nav.grpImport',

@@ -25,6 +25,7 @@ export type DashboardModuleId =
   | 'rnd_order_reco'
   | 'rnd_import_cover'
   | 'rnd_sales_specifics'
+  | 'ai_assistant'
 
 export interface DashboardAccess {
   userId: string

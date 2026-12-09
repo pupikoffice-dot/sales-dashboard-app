@@ -23,6 +23,8 @@ export const MODULE_REGISTRY: ModuleDef[] = [
   { id: 'debt', label: 'Debt', path: '/debt', section: 'main' },
   { id: 'stock_alerts', label: 'Stock Alerts', path: '/stock-alerts', section: 'main' },
   { id: 'export', label: 'Export', path: '/export', section: 'main' },
+  // AI assistant: its own grant (the database function ai_gate() checks it too). subpage: not a landing page, not in the main row; the sidebar shows it at the end.
+  { id: 'ai_assistant', label: 'AI assistant', path: '/assistant', section: 'main', subpage: true },
   { id: 'ops_deliveries', label: 'Deliveries', path: '/operations/deliveries', section: 'operations' },
   { id: 'stock', label: 'Stock', path: '/stock', section: 'operations' },
   // Pages inside a section menu. Each is its own grant in dashboard_user_access.modules (migration 20261108120000), so the
