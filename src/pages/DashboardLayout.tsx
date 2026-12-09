@@ -364,6 +364,7 @@ export function DashboardLayout() {
                   ['/admin/tables/return-reasons', 'nav.adminReturnReasons'],
                   ['/admin/tables/data-reports', 'nav.adminDataReports'],
                   ['/admin/tables/time-reports', 'nav.adminTimeReports'],
+                  ...(isSuperAdmin ? [['/admin/tables/ai-usage', 'nav.adminAiUsage'] as const] : []),
                 ] as const).map(([to, key]) => (
                   <NavLink
                     key={to}
@@ -620,6 +621,7 @@ const NAV_ICONS: Record<string, string> = {
   'nav.adminReturnReasons': '↩',
   'nav.adminDataReports': '🗺',
   'nav.adminTimeReports': '⏱',
+  'nav.adminAiUsage': '∑',
   'nav.adminAiSettings': '✦',
   'nav.adminAssistant': '✎',
 }
