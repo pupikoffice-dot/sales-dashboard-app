@@ -5,8 +5,8 @@ import { useDashboardAccess } from '../../../context/DashboardAccessContext'
 import { useAuth } from '../../../context/AuthContext'
 import { companyLabel } from '../../../lib/salesMetrics'
 import {
-  addFlag, deleteFlag, listFlagReasons, listFlags, resolveFlag, saveFlagReason, searchClientsToFlag,
-  type ClientHitForFlag, type FlagStatus,
+  addFlag, deleteFlag, listFlagReasons, listFlags, resolveFlag, saveFlagReason, searchClientsToFlag, updateFlag,
+  type ClientHitForFlag, type FlagRow, type FlagStatus,
 } from '../../../lib/clientFlags'
 import type { LogicalCompany } from '../../../types/dashboard'
 
@@ -39,6 +39,7 @@ export function FlaggedClientsPage() {
   const [picked, setPicked] = useState<ClientHitForFlag | null>(null)
   const [reasonId, setReasonId] = useState<number | ''>('')
   const [note, setNote] = useState('')
+  const [checkName, setCheckName] = useState('')
   const activeReasons = (reasons.data ?? []).filter(r => r.active)
 
   async function search() {
@@ -46,11 +47,19 @@ export function FlaggedClientsPage() {
     try { setHits(await searchClientsToFlag(company, query)) } catch (e) { fail(e) }
   }
   const add = useMutation({
-    mutationFn: () => addFlag(company, picked!.clientId, picked!.name, Number(reasonId), note),
-    onSuccess: async () => { setPicked(null); setHits(null); setQuery(''); setNote(''); setReasonId(''); setMsg(t('flags.added')); await refresh() },
+    mutationFn: () => addFlag(company, picked!.clientId, picked!.name, Number(reasonId), note, checkName),
+    onSuccess: async () => { setPicked(null); setHits(null); setQuery(''); setNote(''); setCheckName(''); setReasonId(''); setMsg(t('flags.added')); await refresh() },
     onError: fail,
   })
   const resolve = useMutation({ mutationFn: (v: { id: number; resolved: boolean }) => resolveFlag(v.id, v.resolved), onSuccess: refresh, onError: fail })
+  // --- edit a flag (reason, note, name on check) ---
+  const [editFlag, setEditFlag] = useState<{ id: number; reasonId: number; note: string; checkName: string } | null>(null)
+  const startEdit = (f: FlagRow) => setEditFlag({ id: f.id, reasonId: f.reasonId, note: f.note ?? '', checkName: f.checkName ?? '' })
+  const saveEdit = useMutation({
+    mutationFn: (v: { id: number; reasonId: number; note: string; checkName: string }) => updateFlag(v.id, v.reasonId, v.note, v.checkName),
+    onSuccess: async () => { setEditFlag(null); setMsg(null); await refresh() },
+    onError: fail,
+  })
   const remove = useMutation({ mutationFn: (id: number) => deleteFlag(id), onSuccess: refresh, onError: fail })
 
   // --- reasons ---
@@ -102,6 +111,7 @@ export function FlaggedClientsPage() {
               <option value="">{t('flags.chooseReason')}</option>
               {activeReasons.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
+            <input className="sbar-search" style={{ minWidth: 200 }} value={checkName} placeholder={t('flags.checkNamePlaceholder')} onChange={e => setCheckName(e.target.value)} />
             <input className="sbar-search" style={{ minWidth: 260 }} value={note} placeholder={t('flags.notePlaceholder')} onChange={e => setNote(e.target.value)} />
             <button type="button" className="chip active" disabled={reasonId === '' || add.isPending} onClick={() => add.mutate()}>{t('flags.flag')}</button>
             <button type="button" className="chip" onClick={() => setPicked(null)}>{t('flags.cancel')}</button>
@@ -124,28 +134,52 @@ export function FlaggedClientsPage() {
             <table>
               <thead>
                 <tr>
-                  <th>{t('flags.company')}</th><th>{t('flags.clientNo')}</th><th>{t('flags.clientName')}</th><th>{t('flags.reason')}</th>
+                  <th>{t('flags.company')}</th><th>{t('flags.clientNo')}</th><th>{t('flags.clientName')}</th><th>{t('flags.checkName')}</th><th>{t('flags.reason')}</th>
                   <th>{t('flags.note')}</th><th>{t('flags.setBy')}</th><th>{t('flags.date')}</th><th />
                 </tr>
               </thead>
               <tbody>
-                {flags.data.map(f => (
-                  <tr key={f.id} style={f.resolvedAt ? { opacity: 0.6 } : undefined}>
-                    <td>{companyLabel(f.company as LogicalCompany)}</td>
-                    <td>{f.clientId}</td>
-                    <td style={{ textAlign: 'start' }}>{f.clientName ?? '—'}</td>
-                    <td>{f.reason}</td>
-                    <td style={{ textAlign: 'start' }}>{f.note ?? ''}</td>
-                    <td>{f.createdBy}</td>
-                    <td>{fmtDate(f.createdAt)}{f.resolvedAt ? ` → ${fmtDate(f.resolvedAt)}` : ''}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <button type="button" className="chip" onClick={() => resolve.mutate({ id: f.id, resolved: !f.resolvedAt })}>
-                        {f.resolvedAt ? t('flags.reopen') : t('flags.resolve')}
-                      </button>{' '}
-                      <button type="button" className="chip" onClick={() => { if (window.confirm(t('flags.confirmDelete'))) remove.mutate(f.id) }}>{t('flags.delete')}</button>
-                    </td>
-                  </tr>
-                ))}
+                {flags.data.map(f => {
+                  const ed = editFlag?.id === f.id ? editFlag : null
+                  return (
+                    <tr key={f.id} style={f.resolvedAt ? { opacity: 0.6 } : undefined}>
+                      <td>{companyLabel(f.company as LogicalCompany)}</td>
+                      <td>{f.clientId}</td>
+                      <td style={{ textAlign: 'start' }}>{f.clientName ?? '—'}</td>
+                      <td style={{ textAlign: 'start' }}>
+                        {ed ? <input className="sbar-search" value={ed.checkName} placeholder={t('flags.checkNamePlaceholder')} onChange={e => setEditFlag({ ...ed, checkName: e.target.value })} /> : (f.checkName ?? '')}
+                      </td>
+                      <td>
+                        {ed ? (
+                          <select value={ed.reasonId} onChange={e => setEditFlag({ ...ed, reasonId: Number(e.target.value) })} aria-label={t('flags.reason')}>
+                            {(reasons.data ?? []).filter(r => r.active || r.id === f.reasonId).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                          </select>
+                        ) : f.reason}
+                      </td>
+                      <td style={{ textAlign: 'start' }}>
+                        {ed ? <input className="sbar-search" value={ed.note} placeholder={t('flags.notePlaceholder')} onChange={e => setEditFlag({ ...ed, note: e.target.value })} /> : (f.note ?? '')}
+                      </td>
+                      <td>{f.createdBy}</td>
+                      <td>{fmtDate(f.createdAt)}{f.resolvedAt ? ` → ${fmtDate(f.resolvedAt)}` : ''}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {ed ? (
+                          <>
+                            <button type="button" className="chip active" disabled={saveEdit.isPending} onClick={() => saveEdit.mutate(ed)}>{t('flags.save')}</button>{' '}
+                            <button type="button" className="chip" onClick={() => setEditFlag(null)}>{t('flags.cancel')}</button>
+                          </>
+                        ) : (
+                          <>
+                            <button type="button" className="chip" onClick={() => startEdit(f)}>{t('flags.edit')}</button>{' '}
+                            <button type="button" className="chip" onClick={() => resolve.mutate({ id: f.id, resolved: !f.resolvedAt })}>
+                              {f.resolvedAt ? t('flags.reopen') : t('flags.resolve')}
+                            </button>{' '}
+                            <button type="button" className="chip" onClick={() => { if (window.confirm(t('flags.confirmDelete'))) remove.mutate(f.id) }}>{t('flags.delete')}</button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
