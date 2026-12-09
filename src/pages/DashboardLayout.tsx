@@ -379,6 +379,16 @@ export function DashboardLayout() {
             )}
             {isSuperAdmin && (
               <NavLink
+                to="/assistant"
+                onClick={() => setSidebarOpen(false)}
+                className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
+              >
+                <NavIcon id="nav.adminAssistant" />
+                <span className="nav-txt">{t('nav.adminAssistant')}</span>
+              </NavLink>
+            )}
+            {isSuperAdmin && (
+              <NavLink
                 to="/admin/ai-settings"
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
@@ -611,6 +621,7 @@ const NAV_ICONS: Record<string, string> = {
   'nav.adminDataReports': '🗺',
   'nav.adminTimeReports': '⏱',
   'nav.adminAiSettings': '✦',
+  'nav.adminAssistant': '✎',
 }
 
 function NavIcon({ id }: { id: string }) {

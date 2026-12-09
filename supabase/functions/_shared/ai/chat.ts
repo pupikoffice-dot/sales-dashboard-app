@@ -1,0 +1,125 @@
+// The assistant's brain loop (stage 3): route the question, call the model with the data tools until it answers.
+// Pure TypeScript (no Deno APIs): the edge function supplies fetch, keys and the user's own database client.
+
+import { callWithFallback, costUsd, type CallDeps, type Candidate } from './call.ts'
+import { AI_TOOLS, runTool, type Rpc } from './tools.ts'
+import type { ChatTurn, ModelRole, Usage } from './types.ts'
+
+export type Mode = 'lookup' | 'analysis'
+
+export interface CallLog { role: ModelRole; purpose: 'chat' | 'router'; provider_id: string; model: string; usage: Usage; cost_usd: number; ok: boolean; error?: string }
+
+export interface ChatInput {
+  question: string
+  history: Array<{ role: 'user' | 'assistant'; text: string }>
+  deep: boolean
+  today: string                       // YYYY-MM-DD
+  userName: string
+  access: unknown                     // ai_my_access() result, put into the instructions
+  candidates: (role: ModelRole) => Candidate[]
+  rpc: Rpc                            // calls the database with the CALLER'S token
+  deps: CallDeps
+  maxToolRounds?: number
+}
+
+export interface ChatOutput {
+  answer: string
+  mode: Mode
+  routedBy: 'deep-button' | 'rules' | 'router-model' | 'default' | 'no-analysis-model'
+  used: { provider_id: string; model: string; label: string } | null
+  toolsUsed: string[]
+  calls: CallLog[]
+  costUsd: number
+  note?: string
+}
+
+/** Cheap word rules, English and Hebrew: wording that asks for reasoning, not a look-up. */
+const ANALYSIS_RE = /(why|reason|analy[sz]|compare|comparison|trend|forecast|predict|recommend|strategy|insight|explain|what should|should we|improv|root cause|correlat|anomal|unusual|opportunit|risk|לָמה|למה|סיבה|ניתוח|נתח|השוו|השוואה|מגמ|תחזית|המלצ|אסטרטגי|תובנ|הסבר|כדאי|חריג|הזדמנו|סיכון)/i
+export const looksLikeAnalysis = (q: string) => q.length > 400 || ANALYSIS_RE.test(q)
+
+const ROUTER_SYSTEM = 'Classify the user\'s business-data question. Answer with exactly one word: LOOKUP if it asks for specific facts, figures, lists, documents or prices that can be read from the data; ANALYSIS if it asks why, to compare or explain, to find patterns, give advice or a recommendation, or needs several steps of reasoning.'
+
+export function buildSystem(i: Pick<ChatInput, 'today' | 'userName' | 'access'>): string {
+  return [
+    'You are the data assistant inside the Pupik group Management Dashboard (toys and kids\' products importer, Israel). Companies: pupik = Pupik, mt = Monkeytime, grow = Grow, gold = Goldbug.',
+    `Today is ${i.today}. You are talking to ${i.userName}. Money is in ILS (shekels) unless said otherwise.`,
+    'RULES',
+    '- Answer ONLY from data returned by your tools. Never invent or estimate a figure. If a tool returns noAccess, tell the user plainly that they do not have access to that data; do not try to get it another way.',
+    '- Always say which company and period a figure covers. If the user does not name a company and it matters, ask, or look in the companies they can see and say which one you used.',
+    '- Sales figures: "net" = invoiced minus credit notes. Price per piece = amount divided by quantity. Orders exist from January 2026 only; invoices go back to 2020 (hidden years may be cut by the user\'s access).',
+    '- Prefer one precise tool call over many. If a result says it was cut or is a summary, say so and offer to narrow the question.',
+    '- LANGUAGE: reply in the language of the user\'s last message. If it is written in Hebrew, your whole answer, table headings included, MUST be in Hebrew (keep SKUs, client ids and numbers as they are). Be concise: lead with the answer, then a short table or list if useful. Use markdown tables for lists of rows. Format large numbers with thousands separators.',
+    '- You can only read data. You cannot change anything, send anything or place orders.',
+    `What this user may see (enforced by the database, you cannot widen it): ${JSON.stringify(i.access)}`,
+  ].join('\n')
+}
+
+function addUsage(calls: CallLog[], role: ModelRole, purpose: CallLog['purpose'], used: Candidate, usage: Usage, ok = true, error?: string) {
+  calls.push({ role, purpose, provider_id: used.provider.id, model: used.model.model, usage, cost_usd: costUsd(used.model, usage), ok, error })
+}
+
+async function route(i: ChatInput, calls: CallLog[]): Promise<{ mode: Mode; by: ChatOutput['routedBy'] }> {
+  if (i.deep) return { mode: 'analysis', by: 'deep-button' }
+  if (looksLikeAnalysis(i.question)) return { mode: 'analysis', by: 'rules' }
+  const routers = i.candidates('router')
+  if (!routers.length) return { mode: 'lookup', by: 'default' }
+  try {
+    const r = await callWithFallback(routers, { system: ROUTER_SYSTEM, turns: [{ role: 'user', text: i.question.slice(0, 1500) }], maxTokens: 1000 }, i.deps)
+    addUsage(calls, 'router', 'router', r.used, r.response.usage)
+    return { mode: /ANALYSIS/i.test(r.response.text) ? 'analysis' : 'lookup', by: 'router-model' }
+  } catch {
+    return { mode: 'lookup', by: 'default' }   // a failing router must never block the answer
+  }
+}
+
+export async function runChat(i: ChatInput): Promise<ChatOutput> {
+  const calls: CallLog[] = []
+  const routed = await route(i, calls)
+  let mode = routed.mode
+  let by = routed.by
+  let note: string | undefined
+  let cands = i.candidates(mode === 'analysis' ? 'analysis' : 'retrieval')
+  if (mode === 'analysis' && !cands.length) {
+    mode = 'lookup'; by = 'no-analysis-model'
+    note = 'No deep-analysis model is switched on, so a look-up model answered.'
+    cands = i.candidates('retrieval')
+  }
+  const role: ModelRole = mode === 'analysis' ? 'analysis' : 'retrieval'
+
+  const turns: ChatTurn[] = [
+    ...i.history.slice(-10).map(h => (h.role === 'user'
+      ? { role: 'user' as const, text: h.text }
+      : { role: 'assistant' as const, text: h.text, toolCalls: [] })),
+    { role: 'user', text: i.question },
+  ]
+  const system = buildSystem(i)
+  const toolsUsed: string[] = []
+  let used: Candidate | null = null
+  let answer = ''
+  const rounds = i.maxToolRounds ?? 8
+
+  for (let round = 0; round <= rounds; round++) {
+    const last = round === rounds
+    const r = await callWithFallback(cands, { system, turns, tools: last ? undefined : AI_TOOLS, maxTokens: undefined }, i.deps)
+    used = r.used
+    addUsage(calls, role, 'chat', r.used, r.response.usage)
+    for (const a of r.attempts.filter(x => !x.ok)) addUsage(calls, role, 'chat', a.candidate, { tokensIn: 0, tokensOut: 0 }, false, a.error)
+    if (r.response.stop === 'tool' && r.response.toolCalls.length && !last) {
+      turns.push({ role: 'assistant', text: r.response.text, toolCalls: r.response.toolCalls, raw: r.response.raw })
+      const results = await Promise.all(r.response.toolCalls.map(tc => runTool(tc, i.rpc)))
+      for (const tc of r.response.toolCalls) toolsUsed.push(tc.name)
+      turns.push({ role: 'tool', results })
+      continue
+    }
+    answer = r.response.text.trim()
+    if (r.response.stop === 'max_tokens') note = (note ? note + ' ' : '') + 'The answer was cut because it reached the length limit.'
+    break
+  }
+  if (!answer) answer = 'I could not finish this question. Please try asking it in a narrower way.'
+
+  return {
+    answer, mode, routedBy: by,
+    used: used ? { provider_id: used.provider.id, model: used.model.model, label: used.model.label } : null,
+    toolsUsed, calls, costUsd: calls.reduce((s, c) => s + c.cost_usd, 0), note,
+  }
+}

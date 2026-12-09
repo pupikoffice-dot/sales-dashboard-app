@@ -37,6 +37,7 @@ const DataHealthPage = lazy(() => import('./pages/admin/DataHealthPage').then(m 
 const ReturnReasonsPage = lazy(() => import('./pages/admin/tables/ReturnReasonsPage').then(m => ({ default: m.ReturnReasonsPage })))
 const DataReportsPage = lazy(() => import('./pages/admin/tables/DataReportsPage').then(m => ({ default: m.DataReportsPage })))
 const TimeReportsPage = lazy(() => import('./pages/admin/tables/TimeReportsPage').then(m => ({ default: m.TimeReportsPage })))
+const AssistantPage = lazy(() => import('./pages/ai/AssistantPage').then(m => ({ default: m.AssistantPage })))
 const AiSettingsPage = lazy(() => import('./pages/admin/ai/AiSettingsPage').then(m => ({ default: m.AiSettingsPage })))
 
 function HomeRedirect() {
@@ -92,6 +93,7 @@ function ProtectedApp() {
         {canManageUsers && <Route path="admin/tables/return-reasons" element={<ReturnReasonsPage />} />}
         {canManageUsers && <Route path="admin/tables/data-reports" element={<DataReportsPage />} />}
         {canManageUsers && <Route path="admin/tables/time-reports" element={<TimeReportsPage />} />}
+        {isSuperAdmin && <Route path="assistant" element={<AssistantPage />} />}
         {isSuperAdmin && <Route path="admin/ai-settings" element={<AiSettingsPage />} />}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
