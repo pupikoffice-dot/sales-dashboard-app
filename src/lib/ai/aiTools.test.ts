@@ -83,6 +83,15 @@ describe('runTool', () => {
     expect(JSON.parse(r.content).noAccess).toBe(true)
   })
 
+  it('digests passes kind, period and scope, sorts by change by default, and a null answer means no access', async () => {
+    const calls: Array<{ fn: string; args: Record<string, unknown> }> = []
+    const rpc: Rpc = async (fn, args) => { calls.push({ fn, args }); return { data: null, error: null } }
+    const r = await runTool(tc('digests', { company: 'pupik', kind: 'brand_vs_last_year', period: 'mtd', scope: 'vtech' }), rpc)
+    expect(calls[0].fn).toBe('ai_digests')
+    expect(calls[0].args).toMatchObject({ p_company: 'pupik', p_kind: 'brand_vs_last_year', p_period: 'mtd', p_scope: 'vtech', p_sort: 'change', p_limit: 25 })
+    expect(JSON.parse(r.content).noAccess).toBe(true)
+  })
+
   it('order_item keeps only the useful fields and explains an unlisted item', async () => {
     const r1 = await runTool(tc('order_item', { company: 'pupik', sku: 'X' }), fakeRpc({ get_order_item: { row: { sku: 'X', order_qty: 12.3456, hidden: false, ly_ok: true } } }))
     expect(JSON.parse(r1.content)).toEqual({ sku: 'X', order_qty: 12.35 })

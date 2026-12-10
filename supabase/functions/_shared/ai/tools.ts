@@ -112,6 +112,18 @@ export const AI_TOOLS: ToolDef[] = [
       limit: { type: 'integer', description: '1-50, default 25' },
     }, ['company']),
   },
+  {
+    name: 'digests',
+    description: 'Ready-made nightly summaries, exact figures. kind brand_vs_last_year: net sales per brand (and "(total)") for a period against the same days a year earlier; period mtd = month to date, last_month, ytd = year to date; sort change (biggest rise or fall in ILS, default) or net. kind lapsed_clients: clients who bought in the 12 months before a 90-day cutoff but not in the last 90 days, biggest first. Optional scope = part of a brand name or client name/id. Fast and cheap: prefer it over sales_summary for "how are we doing against last year", "which brands are up or down", "which clients stopped buying". Pupik only for now; users limited to agents see only their own agents, one row per agent.',
+    parameters: obj({
+      company,
+      kind: { type: 'string', enum: ['brand_vs_last_year', 'lapsed_clients'] },
+      period: { type: 'string', enum: ['mtd', 'last_month', 'ytd'], description: 'For brand_vs_last_year; leave out for lapsed_clients' },
+      scope: { type: 'string', description: 'Part of a brand name, client name or client id (optional)' },
+      sort: { type: 'string', enum: ['change', 'net'], description: 'Default change' },
+      limit: { type: 'integer', description: '1-100, default 25' },
+    }, ['company', 'kind']),
+  },
 ]
 
 const MAX_CHARS = 20_000
@@ -250,6 +262,13 @@ async function run(name: string, input: Record<string, unknown>, rpc: Rpc): Prom
         p_company: co, p_min_stock: Number.isFinite(Number(input.min_stock)) ? Number(input.min_stock) : 20,
         p_min_cover_months: Number.isFinite(Number(input.min_cover_months)) ? Number(input.min_cover_months) : 12,
         p_supplier: str(input.supplier) || null, p_sort: str(input.sort) === 'cover' ? 'cover' : 'stock', p_limit: Number(input.limit) || 25,
+      })
+      return res ?? NO_ACCESS
+    }
+    case 'digests': {
+      const res = await call(rpc, 'ai_digests', {
+        p_company: co, p_kind: str(input.kind), p_period: str(input.period) || null, p_scope: str(input.scope) || null,
+        p_sort: str(input.sort) === 'net' ? 'net' : 'change', p_limit: Number(input.limit) || 25,
       })
       return res ?? NO_ACCESS
     }
