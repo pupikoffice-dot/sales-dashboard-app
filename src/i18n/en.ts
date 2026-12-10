@@ -1441,6 +1441,8 @@ export const messages = {
   'aiSettings.usageCol.cost': 'Cost',
   'aiSettings.usageCol.errors': 'Errors',
   'nav.adminAssistant': 'AI assistant',
+  'assistant.hello': 'What would you like to know?',
+  'assistant.recent': 'Recent',
   'assistant.title': 'AI assistant',
   'assistant.intro': 'Ask about clients, items, sales, orders and prices. The assistant reads only what you are allowed to see in the dashboard.',
   'assistant.new': '+ New conversation',

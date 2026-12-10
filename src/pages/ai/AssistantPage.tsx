@@ -6,8 +6,8 @@ import {
   type AiMessage,
 } from '../../lib/aiChatApi'
 import { parseMarkdown, type Block, type Inline } from '../../lib/ai/miniMarkdown'
+import '../../styles/assistant.css'
 
-const GREY = '#6b7280', RED = '#c62828'
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 const inline = (inl: Inline[]): ReactNode[] =>
@@ -16,18 +16,18 @@ const inline = (inl: Inline[]): ReactNode[] =>
 function Markdown({ text }: { text: string }) {
   const blocks: Block[] = parseMarkdown(text)
   return (
-    <div dir="auto" style={{ lineHeight: 1.5 }}>
+    <div dir="auto" className="ai-md">
       {blocks.map((b, i) => {
-        if (b.k === 'p') return <p key={i} style={{ margin: '0 0 8px' }}>{inline(b.inl)}</p>
-        if (b.k === 'h') return <p key={i} style={{ margin: '8px 0 4px', fontWeight: 700 }}>{inline(b.inl)}</p>
-        if (b.k === 'ul') return <ul key={i} style={{ margin: '0 0 8px', paddingInlineStart: 20 }}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ul>
-        if (b.k === 'ol') return <ol key={i} style={{ margin: '0 0 8px', paddingInlineStart: 22 }}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ol>
+        if (b.k === 'p') return <p key={i}>{inline(b.inl)}</p>
+        if (b.k === 'h') return <h4 key={i}>{inline(b.inl)}</h4>
+        if (b.k === 'ul') return <ul key={i}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ul>
+        if (b.k === 'ol') return <ol key={i}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ol>
         if (b.k !== 'table') return null
         return (
-          <div key={i} style={{ overflowX: 'auto', margin: '0 0 8px' }}>
-            <table style={{ borderCollapse: 'collapse', fontSize: '0.92em' }}>
-              <thead><tr>{b.head.map((c, j) => <th key={j} style={{ textAlign: 'start', padding: '3px 10px', borderBottom: '1px solid var(--border, #8884)' }}>{inline(c)}</th>)}</tr></thead>
-              <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k} style={{ padding: '3px 10px', borderBottom: '1px solid var(--border, #8882)' }}>{inline(c)}</td>)}</tr>)}</tbody>
+          <div key={i} className="ai-tbl">
+            <table>
+              <thead><tr>{b.head.map((c, j) => <th key={j}>{inline(c)}</th>)}</tr></thead>
+              <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k}>{inline(c)}</td>)}</tr>)}</tbody>
             </table>
           </div>
         )
@@ -35,6 +35,12 @@ function Markdown({ text }: { text: string }) {
     </div>
   )
 }
+
+const SendIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 19V5M5 12l7-7 7 7" />
+  </svg>
+)
 
 /** AI assistant: ask questions about the data. What it can read is decided by the database from the signed-in user's own rights. */
 export function AssistantPage() {
@@ -46,9 +52,17 @@ export function AssistantPage() {
   const [deep, setDeep] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   const convs = useQuery({ queryKey: ['ai-conversations'], queryFn: fetchConversations })
 
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs.length])
+  // the box grows with what is typed, up to its maximum height
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    el.style.height = 'auto'
+    if (text) el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+  }, [text])
 
   const send = useMutation({
     mutationFn: (q: string) => sendMessage(q, convId, deep),
@@ -84,80 +98,95 @@ export function AssistantPage() {
     try { await setFeedback(m.id, next); setMsgs(all => all.map(x => (x.id === m.id ? { ...x, feedback: next } : x))) } catch (e) { setError(errText(e)) }
   }
 
+  const empty = msgs.length === 0
+
   return (
-    <div className="p-6" style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-      <aside style={{ width: 230, flex: '0 0 230px' }}>
-        <button type="button" className="chip active" onClick={fresh} style={{ width: '100%', marginBottom: 8 }}>{t('assistant.new')}</button>
-        <div style={{ display: 'grid', gap: 4 }}>
-          {(convs.data ?? []).map(c => (
-            <div key={c.id} style={{ display: 'flex', gap: 4 }}>
-              <button type="button" className={`chip${c.id === convId ? ' active' : ''}`} onClick={() => void open(c.id)}
-                style={{ flex: 1, textAlign: 'start', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={c.title}>
-                {c.title || '…'}
-              </button>
-              <button type="button" className="chip" aria-label={t('assistant.delete')} onClick={() => void remove(c.id)}>×</button>
-            </div>
-          ))}
-        </div>
+    <div className="ai-chat">
+      <aside className="ai-side">
+        <button type="button" className="ai-new" onClick={fresh}>
+          <span aria-hidden="true">＋</span> {t('assistant.new').replace(/^\+\s*/, '')}
+        </button>
+        {(convs.data ?? []).length > 0 && <div className="ai-side-label">{t('assistant.recent')}</div>}
+        {(convs.data ?? []).map(c => (
+          <div key={c.id} className={`ai-conv${c.id === convId ? ' on' : ''}`}>
+            <button type="button" className="ai-conv-btn" onClick={() => void open(c.id)} title={c.title}>{c.title || '…'}</button>
+            <button type="button" className="ai-conv-del" aria-label={t('assistant.delete')} title={t('assistant.delete')} onClick={() => void remove(c.id)}>×</button>
+          </div>
+        ))}
       </aside>
 
-      <section style={{ flex: '1 1 420px', minWidth: 0, maxWidth: 900 }}>
-        <h1 style={{ marginTop: 0 }}>{t('assistant.title')}</h1>
-        <p style={{ color: GREY }}>{t('assistant.intro')}</p>
-
-        <div style={{ display: 'grid', gap: 10, margin: '12px 0' }}>
-          {msgs.length === 0 && (
-            <div style={{ color: GREY }}>
-              <p style={{ margin: '0 0 4px' }}>{t('assistant.examples')}</p>
-              {(['assistant.ex1', 'assistant.ex2', 'assistant.ex3'] as const).map(k => (
-                <button key={k} type="button" className="chip" style={{ marginInlineEnd: 6, marginBottom: 6 }} onClick={() => setText(t(k))}>{t(k)}</button>
-              ))}
+      <div className="ai-main">
+        <div className="ai-scroll">
+          {empty && !send.isPending ? (
+            <div className="ai-hello">
+              <div className="ai-spark" aria-hidden="true">✦</div>
+              <h1>{t('assistant.hello')}</h1>
+              <p>{t('assistant.intro')}</p>
+              <div className="ai-ideas">
+                {(['assistant.ex1', 'assistant.ex2', 'assistant.ex3'] as const).map(k => (
+                  <button key={k} type="button" className="ai-idea" onClick={() => { setText(t(k)); box.current?.focus() }}>{t(k)}</button>
+                ))}
+              </div>
             </div>
-          )}
-          {msgs.map((m, i) => (
-            <div key={i} style={{
-              justifySelf: m.role === 'user' ? 'end' : 'start', maxWidth: '100%', padding: '8px 12px', borderRadius: 10,
-              background: m.role === 'user' ? 'var(--accent-soft, #3b82f622)' : 'var(--card-bg, #8881)',
-            }}>
-              {m.role === 'user' ? <div dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{m.content}</div> : <Markdown text={m.content} />}
-              {m.role === 'assistant' && (
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '0.8em', color: GREY, marginTop: 4, flexWrap: 'wrap' }}>
-                  <span>
-                    {m.meta.label ?? m.meta.model ?? ''}
-                    {m.meta.mode ? ` · ${t(m.meta.mode === 'analysis' ? 'assistant.mode.analysis' : 'assistant.mode.lookup')}` : ''}
-                    {typeof m.meta.cost_usd === 'number' ? ` · $${m.meta.cost_usd < 0.01 ? m.meta.cost_usd.toFixed(4) : m.meta.cost_usd.toFixed(3)}` : ''}
-                    {m.meta.ms ? ` · ${(m.meta.ms / 1000).toFixed(1)} s` : ''}
-                  </span>
-                  {m.meta.note && <span>{m.meta.note}</span>}
-                  {m.id !== null && (
-                    <>
-                      <button type="button" className={`chip${m.feedback === 1 ? ' active' : ''}`} aria-label={t('assistant.good')} onClick={() => void thumb(m, 1)}>👍</button>
-                      <button type="button" className={`chip${m.feedback === -1 ? ' active' : ''}`} aria-label={t('assistant.bad')} onClick={() => void thumb(m, -1)}>👎</button>
-                    </>
-                  )}
+          ) : (
+            <div className="ai-col">
+              {msgs.map((m, i) => m.role === 'user' ? (
+                <div key={i} dir="auto" className="ai-user">{m.content}</div>
+              ) : (
+                <div key={i} className="ai-bot">
+                  <div className="ai-bot-icon" aria-hidden="true">✦</div>
+                  <div className="ai-bot-body">
+                    <Markdown text={m.content} />
+                    <div className="ai-meta">
+                      {m.id !== null && (
+                        <>
+                          <button type="button" className={`ai-thumb${m.feedback === 1 ? ' on' : ''}`} aria-label={t('assistant.good')} title={t('assistant.good')} onClick={() => void thumb(m, 1)}>👍</button>
+                          <button type="button" className={`ai-thumb${m.feedback === -1 ? ' on' : ''}`} aria-label={t('assistant.bad')} title={t('assistant.bad')} onClick={() => void thumb(m, -1)}>👎</button>
+                        </>
+                      )}
+                      <span>
+                        {m.meta.label ?? m.meta.model ?? ''}
+                        {m.meta.mode ? ` · ${t(m.meta.mode === 'analysis' ? 'assistant.mode.analysis' : 'assistant.mode.lookup')}` : ''}
+                        {typeof m.meta.cost_usd === 'number' ? ` · $${m.meta.cost_usd < 0.01 ? m.meta.cost_usd.toFixed(4) : m.meta.cost_usd.toFixed(3)}` : ''}
+                        {m.meta.ms ? ` · ${(m.meta.ms / 1000).toFixed(1)} s` : ''}
+                      </span>
+                      {m.meta.note && <span>{m.meta.note}</span>}
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {send.isPending && (
+                <div className="ai-bot" role="status" aria-label={t('assistant.thinking')}>
+                  <div className="ai-bot-icon" aria-hidden="true">✦</div>
+                  <div className="ai-bot-body"><div className="ai-think"><i /><i /><i /></div></div>
                 </div>
               )}
+              {error && <div role="alert" className="ai-err">{error}</div>}
+              <div ref={bottom} />
             </div>
-          ))}
-          {send.isPending && <div style={{ color: GREY }}>{t('assistant.thinking')}</div>}
-          {error && <div role="alert" style={{ color: RED }}>{error}</div>}
-          <div ref={bottom} />
+          )}
+          {empty && error && <div role="alert" className="ai-err" style={{ maxWidth: 760, margin: '16px auto 0' }}>{error}</div>}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <textarea
-            className="sbar-search" dir="auto" rows={2} value={text} placeholder={t('assistant.placeholder')}
-            onChange={e => setText(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask() } }}
-            style={{ flex: '1 1 300px', resize: 'vertical' }}
-          />
-          <button type="button" className={`chip${deep ? ' active' : ''}`} aria-pressed={deep} onClick={() => setDeep(d => !d)} title={t('assistant.deepHint')}>
-            {t('assistant.deep')}
-          </button>
-          <button type="button" className="chip active" disabled={send.isPending || !text.trim()} onClick={ask}>{t('assistant.send')}</button>
+        <div className="ai-dock">
+          <div className="ai-box">
+            <textarea
+              ref={box} dir="auto" rows={1} value={text} placeholder={t('assistant.placeholder')}
+              onChange={e => setText(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask() } }}
+            />
+            <div className="ai-tools">
+              <button type="button" className="ai-deep" aria-pressed={deep} onClick={() => setDeep(d => !d)} title={t('assistant.deepHint')}>
+                <span aria-hidden="true">✦</span> {t('assistant.deep')}
+              </button>
+              <button type="button" className="ai-send" disabled={send.isPending || !text.trim()} onClick={ask} aria-label={t('assistant.send')} title={t('assistant.send')}>
+                <SendIcon />
+              </button>
+            </div>
+          </div>
+          <div className="ai-foot">{t('assistant.footer')}</div>
         </div>
-        <p style={{ color: GREY, fontSize: '0.85em' }}>{t('assistant.footer')}</p>
-      </section>
+      </div>
     </div>
   )
 }

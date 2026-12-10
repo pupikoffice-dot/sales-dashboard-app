@@ -1442,6 +1442,8 @@ export const messages: Record<keyof typeof en, string> = {
   'aiSettings.usageCol.cost': 'עלות',
   'aiSettings.usageCol.errors': 'שגיאות',
   'nav.adminAssistant': 'עוזר AI',
+  'assistant.hello': 'מה תרצה לדעת?',
+  'assistant.recent': 'אחרונות',
   'assistant.title': 'עוזר AI',
   'assistant.intro': 'אפשר לשאול על לקוחות, פריטים, מכירות, הזמנות ומחירים. העוזר קורא רק את מה שמותר לך לראות בדשבורד.',
   'assistant.new': '+ שיחה חדשה',
