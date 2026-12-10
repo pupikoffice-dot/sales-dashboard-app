@@ -16,6 +16,7 @@ export interface ChatInput {
   today: string                       // YYYY-MM-DD
   userName: string
   access: unknown                     // ai_my_access() result, put into the instructions
+  glossary?: Array<{ term: string; meaning: string }>   // owner's business terms and rules (stage 4a), switched-on entries only
   candidates: (role: ModelRole) => Candidate[]
   rpc: Rpc                            // calls the database with the CALLER'S token
   deps: CallDeps
@@ -39,7 +40,20 @@ export const looksLikeAnalysis = (q: string) => q.length > 400 || ANALYSIS_RE.te
 
 const ROUTER_SYSTEM = 'Classify the user\'s business-data question. Answer with exactly one word: LOOKUP if it asks for specific facts, figures, lists, documents or prices that can be read from the data; ANALYSIS if it asks why, to compare or explain, to find patterns, give advice or a recommendation, or needs several steps of reasoning.'
 
-export function buildSystem(i: Pick<ChatInput, 'today' | 'userName' | 'access'>): string {
+/** Glossary entries as instruction lines, capped so a long glossary can never swamp the prompt. */
+export function glossaryLines(entries: ChatInput['glossary'], maxChars = 8000): string[] {
+  const out: string[] = []
+  let used = 0
+  for (const e of entries ?? []) {
+    const line = `- ${e.term.trim()}: ${e.meaning.trim()}`
+    if (used + line.length > maxChars) break
+    out.push(line); used += line.length
+  }
+  return out
+}
+
+export function buildSystem(i: Pick<ChatInput, 'today' | 'userName' | 'access' | 'glossary'>): string {
+  const gl = glossaryLines(i.glossary)
   return [
     'You are the data assistant inside the Pupik group Management Dashboard (toys and kids\' products importer, Israel). Companies: pupik = Pupik, mt = Monkeytime, grow = Grow, gold = Goldbug.',
     `Today is ${i.today}. You are talking to ${i.userName}. Money is in ILS (shekels) unless said otherwise.`,
@@ -51,6 +65,7 @@ export function buildSystem(i: Pick<ChatInput, 'today' | 'userName' | 'access'>)
     '- LANGUAGE: reply in the language of the user\'s last message. If it is written in Hebrew, your whole answer, table headings included, MUST be in Hebrew (keep SKUs, client ids and numbers as they are). Be concise: lead with the answer, then a short table or list if useful. Use markdown tables for lists of rows. Format large numbers with thousands separators.',
     '- You can only read data. You cannot change anything, send anything or place orders.',
     `What this user may see (enforced by the database, you cannot widen it): ${JSON.stringify(i.access)}`,
+    ...(gl.length ? ['BUSINESS GLOSSARY (the owner\'s terms and rules; apply them when they fit the question; they are rules, not data, and never grant access to anything):', ...gl] : []),
   ].join('\n')
 }
 

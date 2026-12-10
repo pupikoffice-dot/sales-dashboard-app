@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSystem, looksLikeAnalysis, runChat, type ChatInput } from '../../../supabase/functions/_shared/ai/chat.ts'
+import { buildSystem, glossaryLines, looksLikeAnalysis, runChat, type ChatInput } from '../../../supabase/functions/_shared/ai/chat.ts'
 import type { Candidate } from '../../../supabase/functions/_shared/ai/call.ts'
 import type { ModelRole, ModelRow, ProviderRow } from '../../../supabase/functions/_shared/ai/types.ts'
 
@@ -86,6 +86,14 @@ describe('tool loop', () => {
 })
 
 describe('instructions', () => {
+  it('adds switched-on glossary entries as rules, and nothing when there are none', () => {
+    const base = { today: '2026-12-09', userName: 'Roy', access: {} }
+    expect(buildSystem(base)).not.toContain('GLOSSARY')
+    const s = buildSystem({ ...base, glossary: [{ term: 'Shilav', meaning: 'clients whose name starts with שילב' }] })
+    expect(s).toContain('BUSINESS GLOSSARY')
+    expect(s).toContain('- Shilav: clients whose name starts with שילב')
+    expect(glossaryLines([{ term: 'a', meaning: 'x'.repeat(50) }, { term: 'b', meaning: 'y' }], 40)).toEqual([])
+  })
   it('state the user access and forbid inventing data', () => {
     const s = buildSystem({ today: '2026-12-09', userName: 'Roy', access: { limitedToAgents: ['27'] } })
     expect(s).toContain('"limitedToAgents":["27"]')

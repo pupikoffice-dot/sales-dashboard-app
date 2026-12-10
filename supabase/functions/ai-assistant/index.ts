@@ -85,6 +85,7 @@ Deno.serve(async (req: Request) => {
   if (blocked) return json({ error: blocked, limit: true }, 429)
   if (wantsAnalysis && analysisBlocked) return json({ error: 'You have reached your monthly limit for deep-analysis answers. Ask without the Deep analysis button, or ask a super admin to raise the limit.', limit: true }, 429)
 
+  const { data: gloss } = await admin.from('ai_glossary').select('term, meaning').eq('enabled', true).order('term')
   const { data: prof } = await admin.from('user_profiles').select('name').eq('id', userId).maybeSingle()
   const t0 = Date.now()
   let out
@@ -92,6 +93,7 @@ Deno.serve(async (req: Request) => {
     out = await runChat({
       question, history, deep: wantsAnalysis, today: new Date().toISOString().slice(0, 10),
       userName: (prof?.name as string | undefined) ?? 'the user', access,
+      glossary: (gloss ?? []) as Array<{ term: string; meaning: string }>,
       // Analysis is not offered once the user's analysis limit is used, even if the router would choose it.
       candidates: role => (role === 'analysis' && analysisBlocked ? [] : pickCandidates(providers, models, role)),
       rpc: (fn, args) => userDb.rpc(fn, args) as unknown as Promise<{ data: unknown; error: { message: string } | null }>,
