@@ -74,6 +74,15 @@ describe('runTool', () => {
     expect(r.content).toContain('timeout')
   })
 
+  it('slow_stock sends defaults, ranks by stock, and a null answer means no access', async () => {
+    const calls: Array<{ fn: string; args: Record<string, unknown> }> = []
+    const rpc: Rpc = async (fn, args) => { calls.push({ fn, args }); return { data: null, error: null } }
+    const r = await runTool(tc('slow_stock', { company: 'pupik' }), rpc)
+    expect(calls[0].fn).toBe('ai_slow_stock')
+    expect(calls[0].args).toMatchObject({ p_company: 'pupik', p_min_stock: 20, p_min_cover_months: 12, p_sort: 'stock', p_supplier: null })
+    expect(JSON.parse(r.content).noAccess).toBe(true)
+  })
+
   it('order_item keeps only the useful fields and explains an unlisted item', async () => {
     const r1 = await runTool(tc('order_item', { company: 'pupik', sku: 'X' }), fakeRpc({ get_order_item: { row: { sku: 'X', order_qty: 12.3456, hidden: false, ly_ok: true } } }))
     expect(JSON.parse(r1.content)).toEqual({ sku: 'X', order_qty: 12.35 })

@@ -100,6 +100,18 @@ export const AI_TOOLS: ToolDef[] = [
     description: 'The order recommendation for one item: stock, sales rate, forecast, what is already on order or on the way, suggested order quantity, run-out date and order-by date. rate12 and forecast_rate are pieces PER DAY (multiply by 30.4 for a month); *_months fields are months. Not available to users limited to agents.',
     parameters: obj({ company, sku: { type: 'string' } }, ['company', 'sku']),
   },
+  {
+    name: 'slow_stock',
+    description: 'Items in stock that sell slowly, across the WHOLE catalogue: stock, sales rate per day, cover in months (stock / monthly sales; null cover = stock but no sales in 12 months), sold in the last 12 and 3 months, last sold, last stock arrival. Default: at least 20 pieces in stock and at least 12 months of cover, ranked by stock quantity (sort cover ranks by months of cover instead). Optional supplier filter. Use it for "what stock is stuck / sells slowly", then item_card on a few of the results to find out why. Not available to users limited to agents.',
+    parameters: obj({
+      company,
+      min_stock: { type: 'number', description: 'Minimum pieces in stock (default 20)' },
+      min_cover_months: { type: 'number', description: 'Minimum months of cover (default 12)' },
+      supplier: { type: 'string', description: 'Part of the supplier name (optional)' },
+      sort: { type: 'string', enum: ['stock', 'cover'], description: 'Default stock' },
+      limit: { type: 'integer', description: '1-50, default 25' },
+    }, ['company']),
+  },
 ]
 
 const MAX_CHARS = 20_000
@@ -232,6 +244,14 @@ async function run(name: string, input: Record<string, unknown>, rpc: Rpc): Prom
       if (res === null) return NO_ACCESS
       if (!res.row) return { notListed: true, note: 'The order engine does not list this item (no stock and fewer than 3 selling months in the last 12).' }
       return Object.fromEntries(ORDER_FIELDS.filter(f => f in res.row!).map(f => [f, res.row![f]]))
+    }
+    case 'slow_stock': {
+      const res = await call(rpc, 'ai_slow_stock', {
+        p_company: co, p_min_stock: Number.isFinite(Number(input.min_stock)) ? Number(input.min_stock) : 20,
+        p_min_cover_months: Number.isFinite(Number(input.min_cover_months)) ? Number(input.min_cover_months) : 12,
+        p_supplier: str(input.supplier) || null, p_sort: str(input.sort) === 'cover' ? 'cover' : 'stock', p_limit: Number(input.limit) || 25,
+      })
+      return res ?? NO_ACCESS
     }
     default:
       return { error: `Unknown tool ${name}` }
