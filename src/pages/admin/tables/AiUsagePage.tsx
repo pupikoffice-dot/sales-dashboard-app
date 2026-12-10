@@ -17,7 +17,7 @@ export function AiUsagePage() {
 
   if (q.isLoading) return <p className="status-msg p-6">{t('common.loading')}</p>
   if (q.error) return <p className="status-msg error p-6">{t('aiUsage.error', { message: q.error instanceof Error ? q.error.message : String(q.error) })}</p>
-  const { users, total } = q.data!
+  const { users, total, models } = q.data!
 
   const cells = (c: UsageCell, bold = false) => (
     <>
@@ -47,10 +47,18 @@ export function AiUsagePage() {
             </thead>
             <tbody>
               {users.map(u => (
-                <tr key={u.userId} style={{ borderTop: '1px solid var(--border, #8882)' }}>
-                  <td style={{ padding: '3px 8px' }}>{u.name}</td>
-                  {PERIODS.map(p => <FragmentCells key={p}>{cells(u.cells[p])}</FragmentCells>)}
-                </tr>
+                <FragmentCells key={u.userId}>
+                  <tr style={{ borderTop: '1px solid var(--border, #8882)' }}>
+                    <td style={{ padding: '3px 8px', fontWeight: 600 }}>{u.name}</td>
+                    {PERIODS.map(p => <FragmentCells key={p}>{cells(u.cells[p])}</FragmentCells>)}
+                  </tr>
+                  {(models.get(u.userId) ?? []).map(m => (
+                    <tr key={m.model} style={{ fontSize: '0.9em', color: '#6b7280' }}>
+                      <td style={{ padding: '2px 8px', paddingInlineStart: 24 }}>{m.model}</td>
+                      {PERIODS.map(p => <FragmentCells key={p}>{cells(m.cells[p])}</FragmentCells>)}
+                    </tr>
+                  ))}
+                </FragmentCells>
               ))}
               <tr style={{ borderTop: '2px solid var(--border, #8884)' }}>
                 <td style={{ padding: '3px 8px', fontWeight: 700 }}>{t('aiUsage.total')}</td>

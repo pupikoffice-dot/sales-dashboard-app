@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtCost, fmtTokens, pivotUsage } from './aiUsageByUser'
+import { fmtCost, fmtTokens, pivotModels, pivotUsage } from './aiUsageByUser'
 
 const row = (user_id: string, user_name: string, period: string, questions: number, tokens: number, cost_usd: string) => ({ user_id, user_name, period, questions, tokens, cost_usd })
 
@@ -28,5 +28,18 @@ describe('formatting', () => {
     expect(fmtCost(0)).toBe('$0')
     expect(fmtCost(0.003472)).toBe('$0.0035')
     expect(fmtCost(12.345)).toBe('$12.35')
+  })
+})
+
+describe('pivotModels', () => {
+  it('groups models per user, most expensive first, with all periods', () => {
+    const m = pivotModels([
+      { user_id: 'a', model: 'haiku', period: 'all', calls: 10, tokens: 100, cost_usd: '0.01' },
+      { user_id: 'a', model: 'opus', period: 'all', calls: '2', tokens: '900', cost_usd: '0.5' },
+      { user_id: 'a', model: 'opus', period: 'decade', calls: 1, tokens: 1, cost_usd: '1' },
+    ])
+    expect(m.get('a')!.map(x => x.model)).toEqual(['opus', 'haiku'])
+    expect(m.get('a')![0].cells.all).toEqual({ questions: 2, tokens: 900, cost: 0.5 })
+    expect(m.get('a')![0].cells.this_month.cost).toBe(0)
   })
 })

@@ -1521,5 +1521,5 @@ export const messages = {
   'aiUsage.col.data': 'Data (tokens)',
   'aiUsage.col.cost': 'Cost',
   'aiUsage.total': 'Total',
-  'aiUsage.footnote': 'Times used = questions answered. Data = text sent to and received from the AI models (a token is about 4 characters); it includes routing and test calls. Cost is in USD, from the model prices on the AI settings page. Months follow Israel time; "last 3 months" counts back from today.',
+  'aiUsage.footnote': 'Times used = questions answered. Data = text sent to and received from the AI models (a token is about 4 characters); it includes routing and test calls. Under each user, the indented lines split the same figures by AI model; there "Times used" counts AI calls (one question can make several: routing, look-ups, the answer). Cost is in USD, from the model prices on the AI settings page. Months follow Israel time; "last 3 months" counts back from today.',
 } as const
