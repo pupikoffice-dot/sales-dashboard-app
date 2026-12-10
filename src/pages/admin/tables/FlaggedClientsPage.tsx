@@ -40,6 +40,7 @@ export function FlaggedClientsPage() {
   const [reasonId, setReasonId] = useState<number | ''>('')
   const [note, setNote] = useState('')
   const [checkName, setCheckName] = useState('')
+  const [statusText, setStatusText] = useState('')
   const activeReasons = (reasons.data ?? []).filter(r => r.active)
 
   async function search() {
@@ -47,16 +48,16 @@ export function FlaggedClientsPage() {
     try { setHits(await searchClientsToFlag(company, query)) } catch (e) { fail(e) }
   }
   const add = useMutation({
-    mutationFn: () => addFlag(company, picked!.clientId, picked!.name, Number(reasonId), note, checkName),
-    onSuccess: async () => { setPicked(null); setHits(null); setQuery(''); setNote(''); setCheckName(''); setReasonId(''); setMsg(t('flags.added')); await refresh() },
+    mutationFn: () => addFlag(company, picked!.clientId, picked!.name, Number(reasonId), note, checkName, statusText),
+    onSuccess: async () => { setPicked(null); setHits(null); setQuery(''); setNote(''); setCheckName(''); setStatusText(''); setReasonId(''); setMsg(t('flags.added')); await refresh() },
     onError: fail,
   })
   const resolve = useMutation({ mutationFn: (v: { id: number; resolved: boolean }) => resolveFlag(v.id, v.resolved), onSuccess: refresh, onError: fail })
   // --- edit a flag (reason, note, name on check) ---
-  const [editFlag, setEditFlag] = useState<{ id: number; reasonId: number; note: string; checkName: string } | null>(null)
-  const startEdit = (f: FlagRow) => setEditFlag({ id: f.id, reasonId: f.reasonId, note: f.note ?? '', checkName: f.checkName ?? '' })
+  const [editFlag, setEditFlag] = useState<{ id: number; reasonId: number; note: string; checkName: string; statusText: string } | null>(null)
+  const startEdit = (f: FlagRow) => setEditFlag({ id: f.id, reasonId: f.reasonId, note: f.note ?? '', checkName: f.checkName ?? '', statusText: f.statusText ?? '' })
   const saveEdit = useMutation({
-    mutationFn: (v: { id: number; reasonId: number; note: string; checkName: string }) => updateFlag(v.id, v.reasonId, v.note, v.checkName),
+    mutationFn: (v: { id: number; reasonId: number; note: string; checkName: string; statusText: string }) => updateFlag(v.id, v.reasonId, v.note, v.checkName, v.statusText),
     onSuccess: async () => { setEditFlag(null); setMsg(null); await refresh() },
     onError: fail,
   })
@@ -112,6 +113,7 @@ export function FlaggedClientsPage() {
               {activeReasons.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
             <input className="sbar-search" style={{ minWidth: 200 }} value={checkName} placeholder={t('flags.checkNamePlaceholder')} onChange={e => setCheckName(e.target.value)} />
+            <input className="sbar-search" style={{ minWidth: 260 }} value={statusText} placeholder={t('flags.statusTextPlaceholder')} onChange={e => setStatusText(e.target.value)} />
             <input className="sbar-search" style={{ minWidth: 260 }} value={note} placeholder={t('flags.notePlaceholder')} onChange={e => setNote(e.target.value)} />
             <button type="button" className="chip active" disabled={reasonId === '' || add.isPending} onClick={() => add.mutate()}>{t('flags.flag')}</button>
             <button type="button" className="chip" onClick={() => setPicked(null)}>{t('flags.cancel')}</button>
@@ -135,7 +137,7 @@ export function FlaggedClientsPage() {
               <thead>
                 <tr>
                   <th>{t('flags.company')}</th><th>{t('flags.clientNo')}</th><th>{t('flags.clientName')}</th><th>{t('flags.checkName')}</th><th>{t('flags.reason')}</th>
-                  <th>{t('flags.note')}</th><th>{t('flags.setBy')}</th><th>{t('flags.date')}</th><th />
+                  <th>{t('flags.statusText')}</th><th>{t('flags.note')}</th><th>{t('flags.setBy')}</th><th>{t('flags.date')}</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -155,6 +157,9 @@ export function FlaggedClientsPage() {
                             {(reasons.data ?? []).filter(r => r.active || r.id === f.reasonId).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                           </select>
                         ) : f.reason}
+                      </td>
+                      <td style={{ textAlign: 'start' }}>
+                        {ed ? <input className="sbar-search" value={ed.statusText} placeholder={t('flags.statusTextPlaceholder')} onChange={e => setEditFlag({ ...ed, statusText: e.target.value })} /> : (f.statusText ?? '')}
                       </td>
                       <td style={{ textAlign: 'start' }}>
                         {ed ? <input className="sbar-search" value={ed.note} placeholder={t('flags.notePlaceholder')} onChange={e => setEditFlag({ ...ed, note: e.target.value })} /> : (f.note ?? '')}

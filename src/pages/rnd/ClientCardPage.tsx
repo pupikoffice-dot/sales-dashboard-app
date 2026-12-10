@@ -477,7 +477,7 @@ export function ClientCardPage() {
               {flagsQ.data.map(f => (
                 <div key={f.id}>
                   {data.client.isChain && f.clientName ? `${f.clientName} — ` : ''}
-                  <b>{f.reason}</b>{f.note ? `: ${f.note}` : ''}{f.checkName ? ` · ${t('flags.cardCheckName')}: ${f.checkName}` : ''} <small>({new Date(f.createdAt).toLocaleDateString('en-GB', { timeZone: 'Asia/Jerusalem' })})</small>
+                  <b>{f.reason}</b>{f.note ? `: ${f.note}` : ''}{f.statusText ? ` · ${t('flags.cardStatus')}: ${f.statusText}` : ''}{f.checkName ? ` ·${t('flags.cardCheckName')}: ${f.checkName}` : ''} <small>({new Date(f.createdAt).toLocaleDateString('en-GB', { timeZone: 'Asia/Jerusalem' })})</small>
                 </div>
               ))}
             </div>
