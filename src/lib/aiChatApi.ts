@@ -3,13 +3,23 @@ import { supabase } from './supabase'
 
 export interface AiMessageMeta {
   mode?: 'lookup' | 'analysis'; routedBy?: string; model?: string; provider?: string; label?: string
-  tools?: string[]; cost_usd?: number; ms?: number; note?: string
+  companies?: string[]; tools?: string[]; cost_usd?: number; ms?: number; note?: string
 }
 export interface AiMessage { id: number | null; role: 'user' | 'assistant'; content: string; meta: AiMessageMeta; feedback?: number | null }
 export interface AiConversation { id: string; title: string; updated_at: string; user_id: string }
 
-export async function sendMessage(message: string, conversationId: string | null, deep: boolean): Promise<{ conversation_id: string; message: AiMessage }> {
-  const { data, error } = await supabase.functions.invoke('ai-assistant', { body: { message, conversation_id: conversationId, deep } })
+export const AI_COMPANY_NAMES: Record<string, string> = { pupik: 'Pupik', mt: 'Monkeytime', grow: 'Grow', gold: 'Goldbug' }
+
+/** Companies the signed-in user may ask the assistant about (decided by the database, same as the data look-ups). */
+export async function fetchMyCompanies(): Promise<string[]> {
+  const { data, error } = await supabase.rpc('ai_my_access')
+  if (error) throw error
+  const list = (data as { companies?: unknown } | null)?.companies
+  return Array.isArray(list) ? list.filter((c): c is string => typeof c === 'string' && c in AI_COMPANY_NAMES) : []
+}
+
+export async function sendMessage(message: string, conversationId: string | null, deep: boolean, companies: string[]): Promise<{ conversation_id: string; message: AiMessage }> {
+  const { data, error } = await supabase.functions.invoke('ai-assistant', { body: { message, conversation_id: conversationId, deep, companies } })
   if (error) {
     const ctx = (error as { context?: Response }).context
     if (ctx && typeof ctx.json === 'function') {

@@ -185,9 +185,23 @@ async function call(rpc: Rpc, fn: string, args: Record<string, unknown>): Promis
   return data ?? null
 }
 
-async function run(name: string, input: Record<string, unknown>, rpc: Rpc): Promise<unknown> {
+/**
+ * The companies a question covers: what the user asked for, cut down to what they may see.
+ * Nothing asked (or nothing valid) = all the user's companies. One company = no choice needed.
+ */
+export function resolveScope(requested: unknown, allowed: unknown): string[] {
+  const ok = (Array.isArray(allowed) ? allowed : []).filter((c): c is string => typeof c === 'string' && (COMPANIES as readonly string[]).includes(c))
+  const want = (Array.isArray(requested) ? requested : []).filter((c): c is string => typeof c === 'string')
+  const picked = ok.filter(c => want.includes(c))
+  return picked.length ? picked : ok
+}
+
+async function run(name: string, input: Record<string, unknown>, rpc: Rpc, scope?: string[]): Promise<unknown> {
   const co = str(input.company)
   if (name !== 'my_access' && !(COMPANIES as readonly string[]).includes(co)) return { error: 'Unknown company. Use pupik, mt, grow or gold.' }
+  if (name !== 'my_access' && scope && scope.length && !scope.includes(co)) {
+    return { error: `The user limited this question to: ${scope.join(', ')}. Do not use ${co}; ask the user to tick it if they want it included.` }
+  }
   switch (name) {
     case 'my_access':
       return (await call(rpc, 'ai_my_access', {})) ?? NO_ACCESS
@@ -278,9 +292,9 @@ async function run(name: string, input: Record<string, unknown>, rpc: Rpc): Prom
 }
 
 /** Run one tool call for the model. Never throws: failures come back as an error result the model can read. */
-export async function runTool(tc: ToolCall, rpc: Rpc): Promise<ToolResult> {
+export async function runTool(tc: ToolCall, rpc: Rpc, scope?: string[]): Promise<ToolResult> {
   try {
-    const out = roundDeep(await run(tc.name, tc.input ?? {}, rpc))
+    const out = roundDeep(await run(tc.name, tc.input ?? {}, rpc, scope))
     let content = JSON.stringify(out)
     if (content.length > MAX_CHARS) content = content.slice(0, MAX_CHARS) + '…[cut: answer too long, ask a narrower question]'
     const isError = !!out && typeof out === 'object' && 'error' in (out as Record<string, unknown>)

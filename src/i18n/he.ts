@@ -1455,6 +1455,8 @@ export const messages: Record<keyof typeof en, string> = {
   'assistant.ex3': 'מה המחיר האחרון שלקוח 2123512 שילם על פריט VTHH-047325?',
   'assistant.placeholder': 'שאל שאלה… (Enter לשליחה, Shift+Enter לשורה חדשה)',
   'assistant.send': 'שליחה',
+  'assistant.companies': 'חברות',
+  'assistant.companiesHint': 'על אילו חברות השאלה. כשכמה חברות מסומנות, התשובה מציגה כל חברה בנפרד.',
   'assistant.deep': 'ניתוח מעמיק',
   'assistant.deepHint': 'שימוש במודל החזק (איטי ויקר יותר) לשאלות מורכבות. יש לו מכסה חודשית.',
   'assistant.thinking': 'שולף נתונים…',

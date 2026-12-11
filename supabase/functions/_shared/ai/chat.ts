@@ -16,6 +16,7 @@ export interface ChatInput {
   today: string                       // YYYY-MM-DD
   userName: string
   access: unknown                     // ai_my_access() result, put into the instructions
+  companies?: string[]                // companies this question covers (already cut down to the user's own); empty/absent = no extra limit
   glossary?: Array<{ term: string; meaning: string }>   // owner's business terms and rules (stage 4a), switched-on entries only
   candidates: (role: ModelRole) => Candidate[]
   rpc: Rpc                            // calls the database with the CALLER'S token
@@ -52,8 +53,16 @@ export function glossaryLines(entries: ChatInput['glossary'], maxChars = 8000): 
   return out
 }
 
-export function buildSystem(i: Pick<ChatInput, 'today' | 'userName' | 'access' | 'glossary'>): string {
+/** Instruction line telling the model which companies this question covers. */
+export function scopeLine(companies?: string[]): string | null {
+  if (!companies || !companies.length) return null
+  if (companies.length === 1) return `COMPANY FOR THIS QUESTION: ${companies[0]} only. Use it for every look-up and do not ask which company.`
+  return `COMPANIES FOR THIS QUESTION: ${companies.join(', ')} (the user ticked these; use no others). Unless the user names one of them, look in EACH of these companies, one look-up per company, and show the results side by side labelled by company (a column or heading per company). Never add figures of different companies together unless asked, and if the same client or item name appears in more than one company, show every match labelled with its company.`
+}
+
+export function buildSystem(i: Pick<ChatInput, 'today' | 'userName' | 'access' | 'glossary' | 'companies'>): string {
   const gl = glossaryLines(i.glossary)
+  const scope = scopeLine(i.companies)
   return [
     'You are the data assistant inside the Pupik group Management Dashboard (toys and kids\' products importer, Israel). Companies: pupik = Pupik, mt = Monkeytime, grow = Grow, gold = Goldbug.',
     `Today is ${i.today}. You are talking to ${i.userName}. Money is in ILS (shekels) unless said otherwise.`,
@@ -65,6 +74,7 @@ export function buildSystem(i: Pick<ChatInput, 'today' | 'userName' | 'access' |
     '- LANGUAGE: reply in the language of the user\'s last message. If it is written in Hebrew, your whole answer, table headings included, MUST be in Hebrew (keep SKUs, client ids and numbers as they are). Be concise: lead with the answer, then a short table or list if useful. Use markdown tables for lists of rows. Format large numbers with thousands separators.',
     '- You can only read data. You cannot change anything, send anything or place orders.',
     `What this user may see (enforced by the database, you cannot widen it): ${JSON.stringify(i.access)}`,
+    ...(scope ? [scope] : []),
     ...(gl.length ? ['BUSINESS GLOSSARY (the owner\'s terms and rules; apply them when they fit the question; they are rules, not data, and never grant access to anything):', ...gl] : []),
   ].join('\n')
 }
@@ -121,7 +131,7 @@ export async function runChat(i: ChatInput): Promise<ChatOutput> {
     for (const a of r.attempts.filter(x => !x.ok)) addUsage(calls, role, 'chat', a.candidate, { tokensIn: 0, tokensOut: 0 }, false, a.error)
     if (r.response.stop === 'tool' && r.response.toolCalls.length && !last) {
       turns.push({ role: 'assistant', text: r.response.text, toolCalls: r.response.toolCalls, raw: r.response.raw })
-      const results = await Promise.all(r.response.toolCalls.map(tc => runTool(tc, i.rpc)))
+      const results = await Promise.all(r.response.toolCalls.map(tc => runTool(tc, i.rpc, i.companies)))
       for (const tc of r.response.toolCalls) toolsUsed.push(tc.name)
       turns.push({ role: 'tool', results })
       continue

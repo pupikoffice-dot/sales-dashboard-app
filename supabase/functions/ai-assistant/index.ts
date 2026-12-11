@@ -1,5 +1,5 @@
 // ai-assistant: the dashboard's data chat.
-//   POST { message: string, conversation_id?: uuid, deep?: boolean }
+//   POST { message: string, conversation_id?: uuid, deep?: boolean, companies?: string[] }
 //   -> { conversation_id, message: { id, content, meta } }   (or { error } with a status code)
 // Security: the caller's own login decides what data is read. All data look-ups go through database functions called with
 // the caller's token (see _shared/ai/tools.ts); this function never reads business tables itself. The service key is
@@ -8,6 +8,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { pickCandidates } from '../_shared/ai/call.ts'
 import { runChat } from '../_shared/ai/chat.ts'
 import { AiError, type ModelRow, type ProviderRow } from '../_shared/ai/types.ts'
+import { resolveScope } from '../_shared/ai/tools.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -33,11 +34,15 @@ Deno.serve(async (req: Request) => {
   if (accErr) return json({ error: accErr.message }, 500)
   if (!access) return json({ error: 'You do not have access to the AI assistant.' }, 403)
 
-  let body: { message?: string; conversation_id?: string; deep?: boolean }
+  let body: { message?: string; conversation_id?: string; deep?: boolean; companies?: string[] }
   try { body = await req.json() } catch { return json({ error: 'invalid JSON' }, 400) }
   const question = (body.message ?? '').trim()
   if (!question) return json({ error: 'empty message' }, 400)
   if (question.length > 4000) return json({ error: 'message too long (max 4000 characters)' }, 400)
+
+  // Companies this question covers: what the user ticked, cut down to the companies they may see (a forged list cannot widen it).
+  const scope = resolveScope(body.companies, (access as { companies?: unknown }).companies)
+  if (!scope.length) return json({ error: 'You have no company access for the AI assistant.' }, 403)
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
@@ -92,7 +97,7 @@ Deno.serve(async (req: Request) => {
   try {
     out = await runChat({
       question, history, deep: wantsAnalysis, today: new Date().toISOString().slice(0, 10),
-      userName: (prof?.name as string | undefined) ?? 'the user', access,
+      userName: (prof?.name as string | undefined) ?? 'the user', access, companies: scope,
       glossary: (gloss ?? []) as Array<{ term: string; meaning: string }>,
       // Analysis is not offered once the user's analysis limit is used, even if the router would choose it.
       candidates: role => (role === 'analysis' && analysisBlocked ? [] : pickCandidates(providers, models, role)),
@@ -106,7 +111,7 @@ Deno.serve(async (req: Request) => {
 
   const meta = {
     mode: out.mode, routedBy: out.routedBy, model: out.used?.model, provider: out.used?.provider_id, label: out.used?.label,
-    tools: out.toolsUsed, cost_usd: Math.round(out.costUsd * 1e6) / 1e6, ms: Date.now() - t0, note: out.note,
+    companies: scope, tools: out.toolsUsed, cost_usd: Math.round(out.costUsd * 1e6) / 1e6, ms: Date.now() - t0, note: out.note,
   }
   const { data: saved } = await admin.from('ai_messages').insert({ conversation_id: convId, role: 'assistant', content: out.answer, meta }).select('id').single()
   await admin.from('ai_conversations').update({ updated_at: new Date().toISOString() }).eq('id', convId)

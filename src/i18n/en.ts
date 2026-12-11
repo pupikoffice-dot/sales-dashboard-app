@@ -1454,6 +1454,8 @@ export const messages = {
   'assistant.ex3': 'What was the last price client 2123512 paid for item VTHH-047325?',
   'assistant.placeholder': 'Ask a question… (Enter to send, Shift+Enter for a new line)',
   'assistant.send': 'Send',
+  'assistant.companies': 'Companies',
+  'assistant.companiesHint': 'Which companies this question covers. With several ticked, the answer shows each company separately.',
   'assistant.deep': 'Deep analysis',
   'assistant.deepHint': 'Use the stronger (slower, costlier) model for complex questions. It has a monthly limit.',
   'assistant.thinking': 'Looking up the data…',

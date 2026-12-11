@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocale } from '../../context/LocaleContext'
 import {
-  deleteConversation, fetchConversations, fetchMessages, sendMessage, setFeedback,
+  AI_COMPANY_NAMES, deleteConversation, fetchConversations, fetchMessages, fetchMyCompanies, sendMessage, setFeedback,
   type AiMessage,
 } from '../../lib/aiChatApi'
 import { parseMarkdown, type Block, type Inline } from '../../lib/ai/miniMarkdown'
@@ -54,6 +54,20 @@ export function AssistantPage() {
   const bottom = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const convs = useQuery({ queryKey: ['ai-conversations'], queryFn: fetchConversations })
+  const myCos = useQuery({ queryKey: ['ai-my-companies'], queryFn: fetchMyCompanies, staleTime: 5 * 60_000 })
+  const allCos = myCos.data ?? []
+  // Companies ticked for the next question. Remembered in this browser; starts as all of the user's companies.
+  const [picked, setPicked] = useState<string[] | null>(() => {
+    try { const s = JSON.parse(localStorage.getItem('ai-companies') ?? 'null'); return Array.isArray(s) ? s.filter((x): x is string => typeof x === 'string') : null } catch { return null }
+  })
+  const chosen = allCos.filter(c => (picked ?? allCos).includes(c))
+  const scope = chosen.length ? chosen : allCos      // never empty: nothing ticked = all of the user's own
+  const toggleCo = (c: string) => {
+    const cur = scope.includes(c) ? scope.filter(x => x !== c) : [...scope, c]
+    if (!cur.length) return                          // at least one stays ticked
+    setPicked(cur)
+    try { localStorage.setItem('ai-companies', JSON.stringify(cur)) } catch { /* private mode: choice just isn't remembered */ }
+  }
 
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs.length])
   // the box grows with what is typed, up to its maximum height
@@ -65,7 +79,7 @@ export function AssistantPage() {
   }, [text])
 
   const send = useMutation({
-    mutationFn: (q: string) => sendMessage(q, convId, deep),
+    mutationFn: (q: string) => sendMessage(q, convId, deep, scope),
     onSuccess: r => {
       setConvId(r.conversation_id)
       setMsgs(m => [...m, r.message])
@@ -145,6 +159,7 @@ export function AssistantPage() {
                         </>
                       )}
                       <span>
+                        {(m.meta.companies ?? []).length > 1 ? `${(m.meta.companies ?? []).map(c => AI_COMPANY_NAMES[c] ?? c).join(' + ')} · ` : ''}
                         {m.meta.label ?? m.meta.model ?? ''}
                         {m.meta.mode ? ` · ${t(m.meta.mode === 'analysis' ? 'assistant.mode.analysis' : 'assistant.mode.lookup')}` : ''}
                         {typeof m.meta.cost_usd === 'number' ? ` · $${m.meta.cost_usd < 0.01 ? m.meta.cost_usd.toFixed(4) : m.meta.cost_usd.toFixed(3)}` : ''}
@@ -176,9 +191,20 @@ export function AssistantPage() {
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask() } }}
             />
             <div className="ai-tools">
+              <div className="ai-left">
+              {allCos.length > 1 && (
+                <div className="ai-cos" role="group" aria-label={t('assistant.companies')} title={t('assistant.companiesHint')}>
+                  {allCos.map(c => (
+                    <button key={c} type="button" className="ai-co" aria-pressed={scope.includes(c)} onClick={() => toggleCo(c)}>
+                      {AI_COMPANY_NAMES[c] ?? c}
+                    </button>
+                  ))}
+                </div>
+              )}
               <button type="button" className="ai-deep" aria-pressed={deep} onClick={() => setDeep(d => !d)} title={t('assistant.deepHint')}>
                 <span aria-hidden="true">✦</span> {t('assistant.deep')}
               </button>
+              </div>
               <button type="button" className="ai-send" disabled={send.isPending || !text.trim()} onClick={ask} aria-label={t('assistant.send')} title={t('assistant.send')}>
                 <SendIcon />
               </button>
