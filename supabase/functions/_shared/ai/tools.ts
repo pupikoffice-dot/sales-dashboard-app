@@ -114,10 +114,10 @@ export const AI_TOOLS: ToolDef[] = [
   },
   {
     name: 'digests',
-    description: 'Ready-made nightly summaries, exact figures. kind brand_vs_last_year: net sales per brand (and "(total)") for a period against the same days a year earlier; period mtd = month to date, last_month, ytd = year to date; sort change (biggest rise or fall in ILS, default) or net. kind lapsed_clients: clients who bought in the 12 months before a 90-day cutoff but not in the last 90 days, biggest first. Optional scope = part of a brand name or client name/id. Fast and cheap: prefer it over sales_summary for "how are we doing against last year", "which brands are up or down", "which clients stopped buying". Pupik only for now; users limited to agents see only their own agents, one row per agent.',
+    description: 'Ready-made nightly summaries, exact figures. kind brand_vs_last_year: net sales per brand (and "(total)") for a period against the same days a year earlier; period mtd = month to date, last_month, ytd = year to date; sort change (biggest rise or fall in ILS, default) or net. kind lapsed_clients: clients who bought in the 12 months before a 90-day cutoff but not in the last 90 days, biggest first. kind running_out: visible items that are out of stock or need ordering now, most urgent first, with stock, sales rate, months left, order-by date and suggested order quantity (needs the Order recommendation right; refused for users limited to agents). Optional scope = part of a brand name, client name/id, item name/SKU or supplier. Fast and cheap: prefer it over sales_summary for "how are we doing against last year", "which brands are up or down", "which clients stopped buying", "what is running out / what should we order". Pupik only for now; users limited to agents see only their own agents, one row per agent.',
     parameters: obj({
       company,
-      kind: { type: 'string', enum: ['brand_vs_last_year', 'lapsed_clients'] },
+      kind: { type: 'string', enum: ['brand_vs_last_year', 'lapsed_clients', 'running_out'] },
       period: { type: 'string', enum: ['mtd', 'last_month', 'ytd'], description: 'For brand_vs_last_year; leave out for lapsed_clients' },
       scope: { type: 'string', description: 'Part of a brand name, client name or client id (optional)' },
       sort: { type: 'string', enum: ['change', 'net'], description: 'Default change' },
