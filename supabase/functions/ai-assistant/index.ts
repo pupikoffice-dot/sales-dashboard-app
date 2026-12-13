@@ -9,6 +9,7 @@ import { pickCandidates } from '../_shared/ai/call.ts'
 import { runChat } from '../_shared/ai/chat.ts'
 import { AiError, type ModelRow, type ProviderRow } from '../_shared/ai/types.ts'
 import { resolveScope } from '../_shared/ai/tools.ts'
+import { pickExamples, type AiExample } from '../_shared/ai/examples.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -91,13 +92,15 @@ Deno.serve(async (req: Request) => {
   if (wantsAnalysis && analysisBlocked) return json({ error: 'You have reached your monthly limit for deep-analysis answers. Ask without the Deep analysis button, or ask a super admin to raise the limit.', limit: true }, 429)
 
   const { data: gloss } = await admin.from('ai_glossary').select('term, meaning').eq('enabled', true).order('term')
+  const { data: exRows } = await admin.from('ai_examples').select('question, note, tools').eq('status', 'approved').limit(500)
+  const examples = pickExamples(question, (exRows ?? []) as AiExample[])
   const { data: prof } = await admin.from('user_profiles').select('name').eq('id', userId).maybeSingle()
   const t0 = Date.now()
   let out
   try {
     out = await runChat({
       question, history, deep: wantsAnalysis, today: new Date().toISOString().slice(0, 10),
-      userName: (prof?.name as string | undefined) ?? 'the user', access, companies: scope,
+      userName: (prof?.name as string | undefined) ?? 'the user', access, companies: scope, examples,
       glossary: (gloss ?? []) as Array<{ term: string; meaning: string }>,
       // Analysis is not offered once the user's analysis limit is used, even if the router would choose it.
       candidates: role => (role === 'analysis' && analysisBlocked ? [] : pickCandidates(providers, models, role)),

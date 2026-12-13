@@ -37,6 +37,7 @@ const DataHealthPage = lazy(() => import('./pages/admin/DataHealthPage').then(m 
 const ReturnReasonsPage = lazy(() => import('./pages/admin/tables/ReturnReasonsPage').then(m => ({ default: m.ReturnReasonsPage })))
 const DataReportsPage = lazy(() => import('./pages/admin/tables/DataReportsPage').then(m => ({ default: m.DataReportsPage })))
 const TimeReportsPage = lazy(() => import('./pages/admin/tables/TimeReportsPage').then(m => ({ default: m.TimeReportsPage })))
+const AiExamplesPage = lazy(() => import('./pages/admin/tables/AiExamplesPage').then(m => ({ default: m.AiExamplesPage })))
 const AiGlossaryPage = lazy(() => import('./pages/admin/tables/AiGlossaryPage').then(m => ({ default: m.AiGlossaryPage })))
 const FlaggedClientsPage = lazy(() => import('./pages/admin/tables/FlaggedClientsPage').then(m => ({ default: m.FlaggedClientsPage })))
 const AiUsagePage = lazy(() => import('./pages/admin/tables/AiUsagePage').then(m => ({ default: m.AiUsagePage })))
@@ -99,6 +100,7 @@ function ProtectedApp() {
         {canManageUsers && <Route path="admin/tables/flagged-clients" element={<FlaggedClientsPage />} />}
         {isSuperAdmin && <Route path="admin/tables/ai-usage" element={<AiUsagePage />} />}
         {isSuperAdmin && <Route path="admin/tables/ai-glossary" element={<AiGlossaryPage />} />}
+        {isSuperAdmin && <Route path="admin/tables/ai-examples" element={<AiExamplesPage />} />}
         <Route path="assistant" element={<RequireModule moduleId="ai_assistant"><AssistantPage /></RequireModule>} />
         {isSuperAdmin && <Route path="admin/ai-settings" element={<AiSettingsPage />} />}
       </Route>

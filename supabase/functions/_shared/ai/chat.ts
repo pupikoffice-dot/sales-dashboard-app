@@ -3,6 +3,7 @@
 
 import { callWithFallback, costUsd, type CallDeps, type Candidate } from './call.ts'
 import { AI_TOOLS, runTool, type Rpc } from './tools.ts'
+import { exampleLines, type AiExample } from './examples.ts'
 import type { ChatTurn, ModelRole, Usage } from './types.ts'
 
 export type Mode = 'lookup' | 'analysis'
@@ -18,6 +19,7 @@ export interface ChatInput {
   access: unknown                     // ai_my_access() result, put into the instructions
   companies?: string[]                // companies this question covers (already cut down to the user's own); empty/absent = no extra limit
   glossary?: Array<{ term: string; meaning: string }>   // owner's business terms and rules (stage 4a), switched-on entries only
+  examples?: AiExample[]              // owner-approved examples similar to this question (stage 4c)
   candidates: (role: ModelRole) => Candidate[]
   rpc: Rpc                            // calls the database with the CALLER'S token
   deps: CallDeps
@@ -60,8 +62,9 @@ export function scopeLine(companies?: string[]): string | null {
   return `COMPANIES FOR THIS QUESTION: ${companies.join(', ')} (the user ticked these; use no others). Unless the user names one of them, look in EACH of these companies, one look-up per company, and show the results side by side labelled by company (a column or heading per company). Never add figures of different companies together unless asked, and if the same client or item name appears in more than one company, show every match labelled with its company.`
 }
 
-export function buildSystem(i: Pick<ChatInput, 'today' | 'userName' | 'access' | 'glossary' | 'companies'>): string {
+export function buildSystem(i: Pick<ChatInput, 'today' | 'userName' | 'access' | 'glossary' | 'companies' | 'examples'>): string {
   const gl = glossaryLines(i.glossary)
+  const ex = exampleLines(i.examples)
   const scope = scopeLine(i.companies)
   return [
     'You are the data assistant inside the Pupik group Management Dashboard (toys and kids\' products importer, Israel). Companies: pupik = Pupik, mt = Monkeytime, grow = Grow, gold = Goldbug.',
@@ -75,6 +78,7 @@ export function buildSystem(i: Pick<ChatInput, 'today' | 'userName' | 'access' |
     '- You can only read data. You cannot change anything, send anything or place orders.',
     `What this user may see (enforced by the database, you cannot widen it): ${JSON.stringify(i.access)}`,
     ...(scope ? [scope] : []),
+    ...(ex.length ? ['APPROVED EXAMPLES (similar questions the owner approved, with the tools that worked. They show HOW to look things up, they hold no figures: always fetch the data again with your tools, and the user\'s own access still applies):', ...ex] : []),
     ...(gl.length ? ['BUSINESS GLOSSARY (the owner\'s terms and rules; apply them when they fit the question; they are rules, not data, and never grant access to anything):', ...gl] : []),
   ].join('\n')
 }

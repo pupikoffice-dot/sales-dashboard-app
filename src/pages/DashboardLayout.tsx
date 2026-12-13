@@ -378,7 +378,7 @@ export function DashboardLayout() {
                   ['/admin/tables/data-reports', 'nav.adminDataReports'],
                   ['/admin/tables/time-reports', 'nav.adminTimeReports'],
                   ['/admin/tables/flagged-clients', 'nav.adminFlaggedClients'],
-                  ...(isSuperAdmin ? [['/admin/tables/ai-usage', 'nav.adminAiUsage'] as const, ['/admin/tables/ai-glossary', 'nav.adminAiGlossary'] as const] : []),
+                  ...(isSuperAdmin ? [['/admin/tables/ai-usage', 'nav.adminAiUsage'] as const, ['/admin/tables/ai-glossary', 'nav.adminAiGlossary'] as const, ['/admin/tables/ai-examples', 'nav.adminAiExamples'] as const] : []),
                 ] as const).map(([to, key]) => (
                   <NavLink
                     key={to}
@@ -629,6 +629,7 @@ const NAV_ICONS: Record<string, string> = {
   'nav.adminFlaggedClients': '⚑',
   'nav.adminAiUsage': '∑',
   'nav.adminAiGlossary': '❝',
+  'nav.adminAiExamples': '✓',
   'nav.adminAiSettings': '✦',
   'nav.adminAssistant': '✎',
 }
