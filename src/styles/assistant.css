@@ -71,6 +71,12 @@
 .ai-deep { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--bdr-s); border-radius: 999px; background: transparent; color: var(--muted2); font: inherit; font-size: 0.85rem; cursor: pointer; }
 .ai-deep:hover { background: var(--acc-bg); }
 .ai-deep[aria-pressed='true'] { background: var(--acc-bg); border-color: var(--acc); color: var(--acc); font-weight: 600; }
+.ai-right { display: flex; align-items: center; gap: 8px; }
+.ai-mic { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--bdr-s); border-radius: 50%; background: transparent; color: var(--muted2); cursor: pointer; }
+.ai-mic:hover { background: var(--acc-bg); }
+.ai-mic.on { background: var(--acc-bg); border-color: var(--acc); color: var(--acc); animation: ai-pulse 1.4s ease-in-out infinite; }
+@keyframes ai-pulse { 50% { box-shadow: 0 0 0 6px transparent; } 0% { box-shadow: 0 0 0 0 var(--acc-bg); } }
+@media (prefers-reduced-motion: reduce) { .ai-mic.on { animation: none; } }
 .ai-send { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--acc2); color: var(--on-acc); font-size: 1.1rem; cursor: pointer; }
 .ai-send:disabled { background: var(--sur3); color: var(--muted); cursor: default; }
 [dir='rtl'] .ai-send svg { transform: scaleX(-1); }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocale } from '../../context/LocaleContext'
 import {
@@ -6,6 +6,7 @@ import {
   type AiMessage,
 } from '../../lib/aiChatApi'
 import { parseMarkdown, type Block, type Inline } from '../../lib/ai/miniMarkdown'
+import { useDictation } from '../../lib/ai/dictation'
 import '../../styles/assistant.css'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -36,6 +37,12 @@ function Markdown({ text }: { text: string }) {
   )
 }
 
+const MicIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+  </svg>
+)
+
 const SendIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 19V5M5 12l7-7 7 7" />
@@ -44,7 +51,7 @@ const SendIcon = () => (
 
 /** AI assistant: ask questions about the data. What it can read is decided by the database from the signed-in user's own rights. */
 export function AssistantPage() {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const qc = useQueryClient()
   const [convId, setConvId] = useState<string | null>(null)
   const [msgs, setMsgs] = useState<AiMessage[]>([])
@@ -53,6 +60,10 @@ export function AssistantPage() {
   const [error, setError] = useState<string | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  const textRef = useRef('')
+  textRef.current = text
+  const getText = useCallback(() => textRef.current, [])
+  const dictation = useDictation(locale, getText, setText)
   const convs = useQuery({ queryKey: ['ai-conversations'], queryFn: fetchConversations })
   const myCos = useQuery({ queryKey: ['ai-my-companies'], queryFn: fetchMyCompanies, staleTime: 5 * 60_000 })
   const allCos = myCos.data ?? []
@@ -176,7 +187,7 @@ export function AssistantPage() {
                   <div className="ai-bot-body"><div className="ai-think"><i /><i /><i /></div></div>
                 </div>
               )}
-              {error && <div role="alert" className="ai-err">{error}</div>}
+              {(error || dictation.problem) && <div role="alert" className="ai-err">{error ?? (dictation.problem === 'not-allowed' ? t('assistant.micDenied') : t('assistant.micFailed'))}</div>}
               <div ref={bottom} />
             </div>
           )}
@@ -205,9 +216,20 @@ export function AssistantPage() {
                 <span aria-hidden="true">✦</span> {t('assistant.deep')}
               </button>
               </div>
+              <div className="ai-right">
+                {dictation.supported && (
+                  <button
+                    type="button" className={`ai-mic${dictation.listening ? ' on' : ''}`} aria-pressed={dictation.listening}
+                    onClick={dictation.listening ? dictation.stop : dictation.start}
+                    aria-label={t(dictation.listening ? 'assistant.micStop' : 'assistant.mic')} title={t(dictation.listening ? 'assistant.micStop' : 'assistant.mic')}
+                  >
+                    <MicIcon />
+                  </button>
+                )}
               <button type="button" className="ai-send" disabled={send.isPending || !text.trim()} onClick={ask} aria-label={t('assistant.send')} title={t('assistant.send')}>
                 <SendIcon />
               </button>
+              </div>
             </div>
           </div>
           <div className="ai-foot">{t('assistant.footer')}</div>
