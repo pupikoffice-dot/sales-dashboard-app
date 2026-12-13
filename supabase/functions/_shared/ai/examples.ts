@@ -10,17 +10,18 @@ export function words(s: string): Set<string> {
   return out
 }
 
-/** Share of the example's words that also appear in the question (0..1), so a short example is not drowned by a long question. */
+/** Share of the SMALLER word set that also appears in the other one (0..1), so a short question still matches a long example and
+ *  the other way round. Needs at least 2 shared words, so one common word never matches by itself. */
 export function similarity(question: string, example: string): number {
   const a = words(question), b = words(example)
   if (!a.size || !b.size) return 0
   let hit = 0
   for (const w of b) if (a.has(w)) hit++
-  return hit / b.size
+  return hit >= 2 ? hit / Math.min(a.size, b.size) : 0
 }
 
 /** The best matching examples (at most `n`), none below `min` similarity. */
-export function pickExamples(question: string, examples: AiExample[], n = 3, min = 0.5): AiExample[] {
+export function pickExamples(question: string, examples: AiExample[], n = 3, min = 0.6): AiExample[] {
   return examples
     .map(e => ({ e, s: similarity(question, e.question) }))
     .filter(x => x.s >= min)
@@ -33,7 +34,8 @@ export function exampleLines(examples: AiExample[] | undefined, maxChars = 3000)
   const out: string[] = []
   let used = 0
   for (const e of examples ?? []) {
-    const how = [e.tools.length ? `answered with the tools: ${e.tools.join(', ')}` : '', e.note.trim()].filter(Boolean).join('. ')
+    const tools = [...new Set(e.tools)]
+    const how = [tools.length ? `answered with the tools: ${tools.join(', ')}` : '', e.note.trim()].filter(Boolean).join('. ')
     const line = `- "${e.question.trim().slice(0, 300)}" -> ${how || 'approved'}`
     if (used + line.length > maxChars) break
     out.push(line); used += line.length

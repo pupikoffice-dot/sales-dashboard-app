@@ -23,6 +23,17 @@ describe('approved examples', () => {
     expect(pickExamples('מה אוזל במלאי ודורש הזמנה דחוף', ex)).toHaveLength(1)
     expect(pickExamples('which clients stopped buying price of vthh-1 for client 55', ex, 1)).toHaveLength(1)
   })
+  it('a short question still matches a long example, but one shared word never does', () => {
+    const long = { question: 'Which clients stopped buying? Show the top 3 per company.', note: '', tools: ['digests'] }
+    expect(pickExamples('which clients stopped buying?', [long])).toHaveLength(1)
+    expect(pickExamples('clients', [long])).toEqual([])
+    expect(pickExamples('Which clients stopped buying? Show the top 5 per company.', [long])).toHaveLength(1)
+  })
+  it('lists each tool once', () => {
+    const l = exampleLines([{ question: 'q one', note: '', tools: ['digests', 'digests'] }])
+    expect(l[0]).toContain('tools: digests ->'.slice(0, 13))
+    expect(l[0]).not.toContain('digests, digests')
+  })
   it('turns them into short instruction lines without any answer data', () => {
     const l = exampleLines(ex.slice(0, 1))
     expect(l[0]).toContain('Which clients stopped buying?')

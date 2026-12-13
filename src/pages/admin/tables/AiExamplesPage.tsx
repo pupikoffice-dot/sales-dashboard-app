@@ -65,7 +65,7 @@ export function AiExamplesPage() {
                 <td style={{ ...cell, fontWeight: 600, whiteSpace: 'pre-wrap' }} dir="auto">{r.question}</td>
                 <td style={{ ...cell, whiteSpace: 'pre-wrap' }} dir="auto">{r.note}</td>
                 <td style={cell}>
-                  {r.tools.join(', ')}
+                  {[...new Set(r.tools)].join(', ')}
                   {r.companies.length > 0 && <div style={{ color: '#6b7280', fontSize: '0.85em' }}>{r.companies.map(c => AI_COMPANY_NAMES[c] ?? c).join(' + ')}</div>}
                 </td>
                 <td style={{ ...cell, whiteSpace: 'nowrap' }}>
