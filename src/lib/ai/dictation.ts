@@ -23,6 +23,9 @@ const ctor = (): RecognitionCtor | null => {
 
 export const dictationSupported = (): boolean => typeof window !== 'undefined' && ctor() !== null
 
+const isIos = (): boolean =>
+  typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+
 /** Language the browser should listen for, from the dashboard language. */
 export const dictationLang = (locale: string): string => (locale === 'he' ? 'he-IL' : 'en-US')
 
@@ -51,16 +54,38 @@ export function useDictation(locale: string, getText: () => string, setText: (v:
     setProblem(null)
     const r = new C()
     const base = getText()
+    const ios = isIos()
+    let heard = false
+    let stopped = false
+    let restarts = 0
+    let spokenSoFar = ''
+    let currentBase = base
     r.lang = dictationLang(locale)
-    r.continuous = true
+    // iPhones (every browser there uses Apple's engine) only work reliably one phrase at a time
+    r.continuous = !ios
     r.interimResults = true
     r.onresult = e => {
       let spoken = ''
       for (let i = 0; i < e.results.length; i++) spoken += e.results[i][0].transcript
-      setText(joinDictation(base, spoken))
+      if (spoken.trim()) heard = true
+      spokenSoFar = spoken
+      setText(joinDictation(currentBase, spoken))
     }
-    r.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') setProblem(e.error) }
-    r.onend = () => { rec.current = null; setListening(false) }
+    r.onerror = e => { if (e.error !== 'aborted') setProblem(e.error) }
+    r.onend = () => {
+      // on iPhone keep listening for the next phrase until the user taps stop
+      if (ios && !stopped && heard && restarts < 20) {
+        restarts++
+        currentBase = joinDictation(currentBase, spokenSoFar)
+        spokenSoFar = ''
+        try { r.start(); return } catch { /* fall through and end */ }
+      }
+      if (!heard && !stopped) setProblem('no-result')
+      rec.current = null
+      setListening(false)
+    }
+    const origStop = r.stop.bind(r)
+    r.stop = () => { stopped = true; origStop() }
     rec.current = r
     try { r.start(); setListening(true) } catch { rec.current = null; setProblem('start-failed') }
   }, [locale, getText, setText])

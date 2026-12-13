@@ -1458,7 +1458,7 @@ export const messages: Record<keyof typeof en, string> = {
   'assistant.mic': 'דיבור לשאלה',
   'assistant.micStop': 'הפסקת הקשבה',
   'assistant.micDenied': 'הדפדפן חסם את המיקרופון. אפשר אותו לאתר בשורת הכתובת ונסה שוב.',
-  'assistant.micFailed': 'הקלדה קולית לא עבדה בדפדפן הזה. אפשר להמשיך להקליד.',
+  'assistant.micFailed': 'הקלדה קולית לא עבדה כאן. אפשר להקליד, או להשתמש במיקרופון של מקלדת הטלפון.',
   'assistant.companies': 'חברות',
   'assistant.companiesHint': 'על אילו חברות השאלה. כשכמה חברות מסומנות, התשובה מציגה כל חברה בנפרד.',
   'assistant.deep': 'ניתוח מעמיק',

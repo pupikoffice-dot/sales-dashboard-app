@@ -1457,7 +1457,7 @@ export const messages = {
   'assistant.mic': 'Speak your question',
   'assistant.micStop': 'Stop listening',
   'assistant.micDenied': 'The browser blocked the microphone. Allow it for this site in the address bar and try again.',
-  'assistant.micFailed': 'Voice input did not work in this browser. You can still type.',
+  'assistant.micFailed': 'Voice input did not work here. You can still type, or use the microphone on your phone keyboard.',
   'assistant.companies': 'Companies',
   'assistant.companiesHint': 'Which companies this question covers. With several ticked, the answer shows each company separately.',
   'assistant.deep': 'Deep analysis',

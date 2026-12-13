@@ -187,7 +187,7 @@ export function AssistantPage() {
                   <div className="ai-bot-body"><div className="ai-think"><i /><i /><i /></div></div>
                 </div>
               )}
-              {(error || dictation.problem) && <div role="alert" className="ai-err">{error ?? (dictation.problem === 'not-allowed' ? t('assistant.micDenied') : t('assistant.micFailed'))}</div>}
+              {(error || dictation.problem) && <div role="alert" className="ai-err">{error ?? (dictation.problem === 'not-allowed' ? t('assistant.micDenied') : `${t('assistant.micFailed')} (${dictation.problem})`)}</div>}
               <div ref={bottom} />
             </div>
           )}
