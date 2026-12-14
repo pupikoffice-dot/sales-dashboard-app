@@ -1,6 +1,6 @@
 // Weekly price check: compares our model prices with OpenRouter's public price list and proposes changes.
 // Pure TypeScript so the web app's tests can import it. It only PROPOSES; a super admin applies a suggestion.
-import type { ModelRow } from './types.ts'
+import { isAudioRole, type ModelRow } from './types.ts'
 
 export interface OrModel {
   id: string
@@ -46,7 +46,7 @@ const differs = (a: number | null, b: number): boolean => a === null || Math.abs
 export function planChanges(models: ModelRow[], list: OrModel[], dismissed: Set<string>): Suggestion[] {
   const out: Suggestion[] = []
   for (const m of models) {
-    if (m.role === 'voice') continue
+    if (isAudioRole(m.role)) continue
     const or = findOpenRouter(m.provider_id, m.model, list)
     const pin = perMillion(or?.pricing?.prompt), pout = perMillion(or?.pricing?.completion)
     if (!or || pin === null || pout === null) continue
@@ -61,7 +61,7 @@ export function planChanges(models: ModelRow[], list: OrModel[], dismissed: Set<
 /** Models that are not on the list at all (retired, renamed or never listed): shown so an outdated model id gets noticed. */
 export function planUnmatched(models: ModelRow[], list: OrModel[], dismissed: Set<string>): Suggestion[] {
   return models
-    .filter(m => m.role !== 'voice' && !dismissed.has(`unmatched:${m.id}`)
+    .filter(m => !isAudioRole(m.role) && !dismissed.has(`unmatched:${m.id}`)
       && (perMillion(findOpenRouter(m.provider_id, m.model, list)?.pricing?.prompt) === null || perMillion(findOpenRouter(m.provider_id, m.model, list)?.pricing?.completion) === null))
     .map(m => ({ kind: 'unmatched' as const, model_id: m.id, old_in: m.price_in_per_m, old_out: m.price_out_per_m, new_in: null, new_out: null, alt_model: null,
       note: 'Not found (or no fixed price) on the OpenRouter list, so it was not price-checked. The model id may be outdated or the model retired.' }))

@@ -3,7 +3,7 @@ import { supabase } from './supabase'
 
 export interface AiMessageMeta {
   mode?: 'lookup' | 'analysis'; routedBy?: string; model?: string; provider?: string; label?: string
-  companies?: string[]; tools?: string[]; cost_usd?: number; ms?: number; note?: string
+  companies?: string[]; tools?: string[]; cost_usd?: number; ms?: number; note?: string; talk?: boolean
 }
 export interface AiMessage { id: number | null; role: 'user' | 'assistant'; content: string; meta: AiMessageMeta; feedback?: number | null }
 export interface AiConversation { id: string; title: string; updated_at: string; user_id: string }
@@ -18,8 +18,12 @@ export async function fetchMyCompanies(): Promise<string[]> {
   return Array.isArray(list) ? list.filter((c): c is string => typeof c === 'string' && c in AI_COMPANY_NAMES) : []
 }
 
-export async function sendMessage(message: string, conversationId: string | null, deep: boolean, companies: string[]): Promise<{ conversation_id: string; message: AiMessage }> {
-  const { data, error } = await supabase.functions.invoke('ai-assistant', { body: { message, conversation_id: conversationId, deep, companies } })
+/** Talk mode: ask for a short spoken-style answer and, when a speech model is on, the answer as audio. */
+export interface TalkOptions { lang: 'he' | 'en' }
+export interface TalkReply { spoken?: string; audio?: string; audio_mime?: string }
+
+export async function sendMessage(message: string, conversationId: string | null, deep: boolean, companies: string[], talk?: TalkOptions): Promise<{ conversation_id: string; message: AiMessage; talk?: TalkReply }> {
+  const { data, error } = await supabase.functions.invoke('ai-assistant', { body: { message, conversation_id: conversationId, deep, companies, ...(talk ? { talk: true, lang: talk.lang } : {}) } })
   if (error) {
     const ctx = (error as { context?: Response }).context
     if (ctx && typeof ctx.json === 'function') {
@@ -27,8 +31,11 @@ export async function sendMessage(message: string, conversationId: string | null
     }
     throw error
   }
-  const d = data as { conversation_id: string; message: { id: number | null; content: string; meta: AiMessageMeta } }
-  return { conversation_id: d.conversation_id, message: { id: d.message.id, role: 'assistant', content: d.message.content, meta: d.message.meta ?? {} } }
+  const d = data as { conversation_id: string; message: { id: number | null; content: string; meta: AiMessageMeta } } & TalkReply
+  return {
+    conversation_id: d.conversation_id, message: { id: d.message.id, role: 'assistant', content: d.message.content, meta: d.message.meta ?? {} },
+    ...(talk ? { talk: { spoken: d.spoken, audio: d.audio, audio_mime: d.audio_mime } } : {}),
+  }
 }
 
 export async function fetchConversations(): Promise<AiConversation[]> {

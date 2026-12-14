@@ -2,7 +2,9 @@
 // Pure TypeScript (no Deno APIs) so the web app's tests can import it.
 
 export type ProviderKind = 'anthropic' | 'gemini' | 'openai_compatible'
-export type ModelRole = 'retrieval' | 'analysis' | 'router' | 'voice'
+export type ModelRole = 'retrieval' | 'analysis' | 'router' | 'voice' | 'speech'
+/** Roles priced per minute of audio, not per token: voice input and spoken answers. */
+export const isAudioRole = (r: string): boolean => r === 'voice' || r === 'speech'
 
 export interface ProviderRow {
   id: string

@@ -33,11 +33,11 @@ describe('price check helpers', () => {
   })
   it('never touches voice rows or models it cannot match', () => {
     const list = [or('anthropic/claude-haiku-5.5', '0.0000002', '0.0000005')]
-    expect(planChanges([row({ role: 'voice' }), row({ id: 2, model: 'unknown-model' })], list, new Set())).toHaveLength(0)
+    expect(planChanges([row({ role: 'voice' }), row({ id: 3, role: 'speech' }), row({ id: 2, model: 'unknown-model' })], list, new Set())).toHaveLength(0)
   })
   it('reports models that are not on the list, but not voice rows or matched ones', () => {
     const list = [or('anthropic/claude-haiku-5.5', '0.0000002', '0.0000005')]
-    const s = planUnmatched([row({}), row({ id: 2, model: 'old-model' }), row({ id: 3, role: 'voice', model: 'x' })], list, new Set())
+    const s = planUnmatched([row({}), row({ id: 2, model: 'old-model' }), row({ id: 3, role: 'voice', model: 'x' }), row({ id: 4, role: 'speech', model: 'gpt-4o-mini-tts' })], list, new Set())
     expect(s.map(x => x.model_id)).toEqual([2])
     expect(planUnmatched([row({ id: 2, model: 'old-model' })], list, new Set(['unmatched:2']))).toHaveLength(0)
   })

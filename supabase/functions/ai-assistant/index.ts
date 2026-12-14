@@ -1,6 +1,8 @@
 // ai-assistant: the dashboard's data chat.
-//   POST { message: string, conversation_id?: uuid, deep?: boolean, companies?: string[] }
-//   -> { conversation_id, message: { id, content, meta } }   (or { error } with a status code)
+//   POST { message: string, conversation_id?: uuid, deep?: boolean, companies?: string[], talk?: boolean, lang?: 'he'|'en' }
+//   -> { conversation_id, message: { id, content, meta }, spoken?, audio?, audio_mime? }   (or { error } with a status code)
+//   talk = talk mode: a short spoken-style answer, plus the answer as speech (base64 mp3) when a 'speech' model is switched on.
+//   If no speech model answers, 'spoken' (plain text) is still returned and the phone reads it with its own voice.
 // Security: the caller's own login decides what data is read. All data look-ups go through database functions called with
 // the caller's token (see _shared/ai/tools.ts); this function never reads business tables itself. The service key is
 // used only for AI settings, limits, usage and conversation storage.
@@ -10,6 +12,7 @@ import { runChat } from '../_shared/ai/chat.ts'
 import { AiError, type ModelRow, type ProviderRow } from '../_shared/ai/types.ts'
 import { resolveScope } from '../_shared/ai/tools.ts'
 import { pickExamples, type AiExample } from '../_shared/ai/examples.ts'
+import { speakable, speakWith, speechCost, toBase64 } from '../_shared/ai/speech.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -35,7 +38,7 @@ Deno.serve(async (req: Request) => {
   if (accErr) return json({ error: accErr.message }, 500)
   if (!access) return json({ error: 'You do not have access to the AI assistant.' }, 403)
 
-  let body: { message?: string; conversation_id?: string; deep?: boolean; companies?: string[] }
+  let body: { message?: string; conversation_id?: string; deep?: boolean; companies?: string[]; talk?: boolean; lang?: string }
   try { body = await req.json() } catch { return json({ error: 'invalid JSON' }, 400) }
   const question = (body.message ?? '').trim()
   if (!question) return json({ error: 'empty message' }, 400)
@@ -95,6 +98,7 @@ Deno.serve(async (req: Request) => {
   const { data: exRows } = await admin.from('ai_examples').select('question, note, tools').eq('status', 'approved').limit(500)
   const examples = pickExamples(question, (exRows ?? []) as AiExample[])
   const { data: prof } = await admin.from('user_profiles').select('name').eq('id', userId).maybeSingle()
+  const talk = body.talk === true
   const t0 = Date.now()
   let out
   try {
@@ -102,6 +106,7 @@ Deno.serve(async (req: Request) => {
       question, history, deep: wantsAnalysis, today: new Date().toISOString().slice(0, 10),
       userName: (prof?.name as string | undefined) ?? 'the user', access, companies: scope, examples,
       glossary: (gloss ?? []) as Array<{ term: string; meaning: string }>,
+      spoken: talk,
       // Analysis is not offered once the user's analysis limit is used, even if the router would choose it.
       candidates: role => (role === 'analysis' && analysisBlocked ? [] : pickCandidates(providers, models, role)),
       rpc: (fn, args) => userDb.rpc(fn, args) as unknown as Promise<{ data: unknown; error: { message: string } | null }>,
@@ -114,7 +119,7 @@ Deno.serve(async (req: Request) => {
 
   const meta = {
     mode: out.mode, routedBy: out.routedBy, model: out.used?.model, provider: out.used?.provider_id, label: out.used?.label,
-    companies: scope, tools: out.toolsUsed, cost_usd: Math.round(out.costUsd * 1e6) / 1e6, ms: Date.now() - t0, note: out.note,
+    companies: scope, tools: out.toolsUsed, ...(talk ? { talk: true } : {}), cost_usd: Math.round(out.costUsd * 1e6) / 1e6, ms: Date.now() - t0, note: out.note,
   }
   const { data: saved } = await admin.from('ai_messages').insert({ conversation_id: convId, role: 'assistant', content: out.answer, meta }).select('id').single()
   await admin.from('ai_conversations').update({ updated_at: new Date().toISOString() }).eq('id', convId)
@@ -124,5 +129,23 @@ Deno.serve(async (req: Request) => {
       tokens_in: c.usage.tokensIn, tokens_out: c.usage.tokensOut, cost_usd: c.cost_usd, ok: c.ok, error: c.error ?? null,
     })))
   }
-  return json({ conversation_id: convId, message: { id: saved?.id ?? null, content: out.answer, meta } })
+  if (!talk) return json({ conversation_id: convId, message: { id: saved?.id ?? null, content: out.answer, meta } })
+
+  // Talk mode: turn the answer into speech with the default 'speech' model (next one if it fails). No model = phone's own voice.
+  const spoken = speakable(out.answer)
+  const lang = body.lang === 'he' ? 'he' : 'en'
+  const speakers = pickCandidates(providers, models, 'speech').filter(c => !!Deno.env.get(c.provider.key_secret_name))
+  for (const c of speakers) {
+    const s0 = Date.now()
+    try {
+      const r = await speakWith(c, spoken, lang, { fetch: (x, i) => fetch(x, i), getKey: n => Deno.env.get(n) })
+      await admin.from('ai_usage').insert({ user_id: userId, purpose: 'speak', role: 'speech', provider_id: c.provider.id, model: c.model.model,
+        tokens_in: 0, tokens_out: 0, cost_usd: speechCost(c.model, r.seconds), ok: true, error: null, ms: Date.now() - s0 })
+      return json({ conversation_id: convId, message: { id: saved?.id ?? null, content: out.answer, meta }, spoken, audio: toBase64(r.bytes), audio_mime: r.mime })
+    } catch (e) {
+      await admin.from('ai_usage').insert({ user_id: userId, purpose: 'speak', role: 'speech', provider_id: c.provider.id, model: c.model.model,
+        tokens_in: 0, tokens_out: 0, cost_usd: 0, ok: false, error: (e instanceof AiError ? e.message : String(e)).slice(0, 300), ms: Date.now() - s0 })
+    }
+  }
+  return json({ conversation_id: convId, message: { id: saved?.id ?? null, content: out.answer, meta }, spoken })
 })

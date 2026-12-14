@@ -94,3 +94,25 @@
   .ai-user { max-width: 92%; }
 }
 .ai-mic:disabled { opacity: .55; cursor: progress; }
+
+/* Talk mode: hands-free conversation. Big targets, one obvious Stop. */
+.ai-talk-start { height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--acc); border-radius: 18px; background: var(--acc-bg); color: var(--acc); font-weight: 600; font-size: 0.85rem; white-space: nowrap; flex: none; cursor: pointer; }
+.ai-talk-start:disabled { opacity: .55; cursor: default; }
+.ai-talk { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 16px 14px; border: 1px solid var(--bdr-s); border-radius: 22px; background: var(--sur); }
+.ai-talk-orb { position: relative; width: 112px; height: 112px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--acc2); color: var(--on-acc); cursor: pointer; }
+.ai-talk-orb svg { width: 40px; height: 40px; }
+.ai-talk-ring { position: absolute; inset: -8px; border-radius: 50%; border: 3px solid var(--acc); opacity: 0; }
+.ai-talk.listening .ai-talk-ring { opacity: .35; }
+.ai-talk.hearing .ai-talk-ring { opacity: 1; animation: ai-talk-pulse 0.9s ease-in-out infinite; }
+.ai-talk.thinking .ai-talk-orb { background: var(--sur3); color: var(--txt); }
+.ai-talk.thinking .ai-talk-ring { opacity: .6; border-style: dashed; animation: ai-talk-spin 2.4s linear infinite; }
+.ai-talk.speaking .ai-talk-ring { opacity: .8; animation: ai-talk-pulse 1.6s ease-in-out infinite; }
+@keyframes ai-talk-pulse { 50% { transform: scale(1.08); } }
+@keyframes ai-talk-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ai-talk-ring { animation: none !important; } }
+.ai-talk-state { font-size: 1.15rem; font-weight: 600; color: var(--txt); }
+.ai-talk-heard { max-width: 100%; font-size: 0.9rem; color: var(--muted2); text-align: center; overflow-wrap: anywhere; }
+.ai-talk-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.ai-talk-btn { min-height: 48px; padding: 0 22px; border: 1px solid var(--bdr-s); border-radius: 24px; background: transparent; color: var(--txt); font-size: 1rem; font-weight: 600; cursor: pointer; }
+.ai-talk-btn.stop { border-color: var(--acc); color: var(--acc); }
+.ai-talk-say { font-size: 0.78rem; color: var(--muted); }

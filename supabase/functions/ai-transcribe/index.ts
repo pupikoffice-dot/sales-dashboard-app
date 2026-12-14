@@ -1,6 +1,7 @@
 // ai-transcribe: voice input for the AI chat. Turns a short recording into text; the text then goes through the normal chat.
-//   POST JSON  { ping: true }                       -> { enabled: boolean }   (is server-side voice switched on?)
-//   POST form  audio=<file>, lang=he|en, seconds=n  -> { text }
+//   POST JSON  { ping: true }                       -> { enabled: boolean, speech: boolean }   (voice input / spoken answers switched on?)
+//                                                      also used to wake the function up while the user is still talking
+//   POST form  audio=<file>, lang=he|en, seconds=n  -> { text, ms }
 // Security: same gate as the chat (signed in + AI assistant right). The recording is passed straight to the speech provider
 // and is never stored. Which model transcribes is chosen on the AI settings page (role "voice"); keys are Supabase secrets.
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -22,27 +23,29 @@ Deno.serve(async (req: Request) => {
 
   const url = Deno.env.get('SUPABASE_URL')!
   const userDb = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } })
-  const { data: u, error: uErr } = await userDb.auth.getUser()
+  const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  // Sign-in check, access check and settings are read at the same time (saves a few hundred ms); nothing is used before both checks pass.
+  const [{ data: u, error: uErr }, { data: access, error: accErr }, pq, mq] = await Promise.all([
+    userDb.auth.getUser(),
+    userDb.rpc('ai_my_access'),
+    admin.from('ai_providers').select('id, label, kind, base_url, key_secret_name, data_in_china, enabled'),
+    admin.from('ai_models').select('*').in('role', ['voice', 'speech']),
+  ])
   if (uErr || !u.user) return json({ error: 'not signed in' }, 401)
-  const { data: access, error: accErr } = await userDb.rpc('ai_my_access')
   if (accErr) return json({ error: accErr.message }, 500)
   if (!access) return json({ error: 'You do not have access to the AI assistant.' }, 403)
-
-  const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
-  const [pq, mq] = await Promise.all([
-    admin.from('ai_providers').select('id, label, kind, base_url, key_secret_name, data_in_china, enabled'),
-    admin.from('ai_models').select('*').eq('role', 'voice'),
-  ])
   if (pq.error || mq.error) return json({ error: 'AI settings could not be read' }, 500)
   // Only models whose provider is on AND whose key secret exists count as available.
-  const cands = pickCandidates(pq.data as ProviderRow[], mq.data as ModelRow[], 'voice').filter(c => !!Deno.env.get(c.provider.key_secret_name))
+  const avail = (role: 'voice' | 'speech') =>
+    pickCandidates(pq.data as ProviderRow[], mq.data as ModelRow[], role).filter(c => !!Deno.env.get(c.provider.key_secret_name))
+  const cands = avail('voice')
   const enabled = cands.length > 0
 
   const isForm = (req.headers.get('content-type') ?? '').includes('multipart/form-data')
   if (!isForm) {
     let b: { ping?: boolean } = {}
     try { b = await req.json() } catch { /* empty */ }
-    if (b.ping) return json({ enabled })
+    if (b.ping) return json({ enabled, speech: avail('speech').length > 0 })
     return json({ error: 'audio missing' }, 400)
   }
   if (!enabled) return json({ error: 'Voice transcription is not switched on.', disabled: true }, 409)
@@ -57,18 +60,19 @@ Deno.serve(async (req: Request) => {
   // Default voice model first; if it fails, the next switched-on one (same idea as the chat models).
   let lastError = 'no voice model answered'
   for (const c of cands) {
+    const t0 = Date.now()
     try {
       const r = await transcribeWith(c, { bytes, mime: audio.type || 'audio/webm' }, lang, form.get('seconds'), { fetch: (x, i) => fetch(x, i), getKey: n => Deno.env.get(n) })
       await admin.from('ai_usage').insert({
         user_id: u.user.id, purpose: 'transcribe', role: 'voice', provider_id: c.provider.id, model: c.model.model,
-        tokens_in: 0, tokens_out: 0, cost_usd: transcribeCost(c.model, r.seconds), ok: true, error: null,
+        tokens_in: 0, tokens_out: 0, cost_usd: transcribeCost(c.model, r.seconds), ok: true, error: null, ms: Date.now() - t0,
       })
-      return json({ text: r.text })
+      return json({ text: r.text, ms: Date.now() - t0 })
     } catch (e) {
       lastError = e instanceof AiError ? e.message : String(e)
       await admin.from('ai_usage').insert({
         user_id: u.user.id, purpose: 'transcribe', role: 'voice', provider_id: c.provider.id, model: c.model.model,
-        tokens_in: 0, tokens_out: 0, cost_usd: 0, ok: false, error: lastError.slice(0, 300),
+        tokens_in: 0, tokens_out: 0, cost_usd: 0, ok: false, error: lastError.slice(0, 300), ms: Date.now() - t0,
       })
     }
   }

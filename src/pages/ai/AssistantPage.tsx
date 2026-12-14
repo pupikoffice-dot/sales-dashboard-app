@@ -7,7 +7,8 @@ import {
 } from '../../lib/aiChatApi'
 import { parseMarkdown, type Block, type Inline } from '../../lib/ai/miniMarkdown'
 import { useDictation } from '../../lib/ai/dictation'
-import { fetchVoiceEnabled, recordingSupported, useServerVoice } from '../../lib/ai/serverVoice'
+import { fetchVoiceStatus, recordingSupported, useServerVoice } from '../../lib/ai/serverVoice'
+import { talkSupported, useTalkMode, type TalkAnswer } from '../../lib/ai/talk'
 import '../../styles/assistant.css'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -44,6 +45,12 @@ const MicIcon = () => (
   </svg>
 )
 
+const TalkIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" />
+  </svg>
+)
+
 const SendIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 19V5M5 12l7-7 7 7" />
@@ -65,10 +72,10 @@ export function AssistantPage() {
   textRef.current = text
   const getText = useCallback(() => textRef.current, [])
   const dictation = useDictation(locale, getText, setText)
-  const voiceOn = useQuery({ queryKey: ['ai-voice-enabled'], queryFn: fetchVoiceEnabled, staleTime: 5 * 60_000 })
+  const voiceOn = useQuery({ queryKey: ['ai-voice-status'], queryFn: fetchVoiceStatus, staleTime: 5 * 60_000 })
   const serverVoice = useServerVoice(locale, getText, setText)
   // Server-side speech-to-text (good Hebrew) when switched on in the AI settings; otherwise the browser's own dictation.
-  const useServer = voiceOn.data === true && recordingSupported()
+  const useServer = voiceOn.data?.enabled === true && recordingSupported()
   const mic = useServer
     ? { show: true, on: serverVoice.recording, busy: serverVoice.busy, problem: serverVoice.problem, toggle: serverVoice.recording ? serverVoice.stop : () => void serverVoice.start() }
     : { show: dictation.supported, on: dictation.listening, busy: false, problem: dictation.problem, toggle: dictation.listening ? dictation.stop : dictation.start }
@@ -96,6 +103,25 @@ export function AssistantPage() {
     el.style.height = 'auto'
     if (text) el.style.height = `${Math.min(el.scrollHeight, 200)}px`
   }, [text])
+
+  // Talk mode reads these from a long-running loop, so it needs the latest values, not the ones from when it started.
+  const live = useRef({ convId, deep, scope })
+  live.current = { convId, deep, scope }
+  const lang: 'he' | 'en' = locale === 'he' ? 'he' : 'en'
+  const askTalk = async (q: string): Promise<TalkAnswer> => {
+    setError(null)
+    setMsgs(m => [...m, { id: null, role: 'user', content: q, meta: {} }])
+    try {
+      const r = await sendMessage(q, live.current.convId, live.current.deep, live.current.scope, { lang })
+      live.current.convId = r.conversation_id
+      setConvId(r.conversation_id)
+      setMsgs(m => [...m, r.message])
+      void qc.invalidateQueries({ queryKey: ['ai-conversations'] })
+      return { text: r.message.content, ...r.talk }
+    } catch (e) { setError(errText(e)); throw e }
+  }
+  const talk = useTalkMode(lang, askTalk)
+  const canTalk = useServer && talkSupported()
 
   const send = useMutation({
     mutationFn: (q: string) => sendMessage(q, convId, deep, scope),
@@ -134,6 +160,8 @@ export function AssistantPage() {
   }
 
   const empty = msgs.length === 0
+  const voiceProblem = mic.problem ?? talk.problem
+  const alertText = error ?? (voiceProblem === null ? null : voiceProblem === 'not-allowed' ? t('assistant.micDenied') : voiceProblem === 'idle' ? t('assistant.talkIdle') : `${t('assistant.micFailed')} (${voiceProblem})`)
 
   return (
     <div className="ai-chat">
@@ -152,7 +180,7 @@ export function AssistantPage() {
 
       <div className="ai-main">
         <div className="ai-scroll">
-          {empty && !send.isPending ? (
+          {empty && !send.isPending && !talk.on ? (
             <div className="ai-hello">
               <div className="ai-spark" aria-hidden="true">✦</div>
               <h1>{t('assistant.hello')}</h1>
@@ -191,20 +219,34 @@ export function AssistantPage() {
                   </div>
                 </div>
               ))}
-              {send.isPending && (
+              {(send.isPending || talk.status === 'thinking') && (
                 <div className="ai-bot" role="status" aria-label={t('assistant.thinking')}>
                   <div className="ai-bot-icon" aria-hidden="true">✦</div>
                   <div className="ai-bot-body"><div className="ai-think"><i /><i /><i /></div></div>
                 </div>
               )}
-              {(error || mic.problem) && <div role="alert" className="ai-err">{error ?? (mic.problem === 'not-allowed' ? t('assistant.micDenied') : `${t('assistant.micFailed')} (${mic.problem})`)}</div>}
+              {alertText && <div role="alert" className="ai-err">{alertText}</div>}
               <div ref={bottom} />
             </div>
           )}
-          {empty && error && <div role="alert" className="ai-err" style={{ maxWidth: 760, margin: '16px auto 0' }}>{error}</div>}
+          {empty && !send.isPending && !talk.on && alertText && <div role="alert" className="ai-err" style={{ maxWidth: 760, margin: '16px auto 0' }}>{alertText}</div>}
         </div>
 
         <div className="ai-dock">
+          {talk.on ? (
+            <div className={`ai-talk ${talk.status}`} role="status" aria-live="polite">
+              <button type="button" className="ai-talk-orb" onClick={talk.stop} aria-label={t('assistant.talkStop')} title={t('assistant.talkStop')}>
+                <span className="ai-talk-ring" aria-hidden="true" /><TalkIcon />
+              </button>
+              <div className="ai-talk-state">{t(`assistant.talk.${talk.status}` as const)}</div>
+              {talk.heard && <div className="ai-talk-heard" dir="auto">{t('assistant.talkHeard')}: “{talk.heard}”</div>}
+              <div className="ai-talk-actions">
+                {talk.status === 'speaking' && <button type="button" className="ai-talk-btn" onClick={talk.skip}>{t('assistant.talkSkip')}</button>}
+                <button type="button" className="ai-talk-btn stop" onClick={talk.stop}>{t('assistant.talkStop')}</button>
+              </div>
+              <div className="ai-talk-say">{t('assistant.talkSay')}</div>
+            </div>
+          ) : (
           <div className="ai-box">
             <textarea
               ref={box} dir="auto" rows={1} value={text} placeholder={t('assistant.placeholder')}
@@ -227,6 +269,12 @@ export function AssistantPage() {
               </button>
               </div>
               <div className="ai-right">
+                {canTalk && (
+                  <button type="button" className="ai-talk-start" onClick={() => void talk.start()} disabled={mic.on || mic.busy || send.isPending}
+                    aria-label={t('assistant.talkHint')} title={t('assistant.talkHint')}>
+                    <TalkIcon /><span>{t('assistant.talk')}</span>
+                  </button>
+                )}
                 {mic.show && (
                   <button
                     type="button" className={`ai-mic${mic.on ? ' on' : ''}`} aria-pressed={mic.on} aria-busy={mic.busy} disabled={mic.busy}
@@ -242,6 +290,7 @@ export function AssistantPage() {
               </div>
             </div>
           </div>
+          )}
           <div className="ai-foot">{t('assistant.footer')}</div>
         </div>
       </div>

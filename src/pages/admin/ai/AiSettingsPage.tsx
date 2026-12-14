@@ -10,7 +10,9 @@ import { PriceCheckSection } from './PriceCheckSection'
 import type { MessageKey } from '../../../i18n/types'
 
 const RED = '#c62828', GREEN = '#2e7d32', GREY = '#6b7280'
-const ROLES: ModelRole[] = ['analysis', 'retrieval', 'router', 'voice']
+const ROLES: ModelRole[] = ['analysis', 'retrieval', 'router', 'voice', 'speech']
+/** Voice input and spoken answers are priced per minute of audio and have no token settings or Test button. */
+const isAudio = (r: ModelRole) => r === 'voice' || r === 'speech'
 const usd = (n: number) => `$${n < 1 ? n.toFixed(4) : n.toFixed(2)}`
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -152,7 +154,7 @@ function ModelSection({ role, models, providers, runnable, busy, run }: {
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr className="text-gray-500">
-            {(role === 'voice' ? ['on', 'default', 'provider', 'model', 'pricePerMinute', 'order'] as const : ['on', 'default', 'provider', 'model', 'priceIn', 'priceOut', 'maxTokens', 'order', 'test'] as const).map(c =>
+            {(isAudio(role) ? ['on', 'default', 'provider', 'model', 'pricePerMinute', 'order'] as const : ['on', 'default', 'provider', 'model', 'priceIn', 'priceOut', 'maxTokens', 'order', 'test'] as const).map(c =>
               <th key={c} style={{ textAlign: 'start' }}>{t(`aiSettings.col.${c}` as MessageKey)}</th>)}
             <th />
           </tr></thead>
@@ -184,7 +186,7 @@ function ModelRowView({ m, provider, runnable, busy, run }: { m: ModelInfo; prov
         <EditText value={m.model} onSave={v => save({ model: v })} disabled={busy} width={220} />
         {m.notes && <div className="text-xs" style={{ color: '#ed8c00', maxWidth: 260 }}>{m.notes}</div>}
       </td>
-      {m.role === 'voice' ? (
+      {isAudio(m.role) ? (
         <td className="pr-2 py-1"><EditText value={m.price_per_minute?.toString() ?? ''} onSave={v => save({ price_per_minute: num(v) })} disabled={busy} width={70} /></td>
       ) : (<>
       <td className="pr-2 py-1"><EditText value={m.price_in_per_m?.toString() ?? ''} onSave={v => save({ price_in_per_m: num(v) })} disabled={busy} width={70} /></td>
@@ -192,7 +194,7 @@ function ModelRowView({ m, provider, runnable, busy, run }: { m: ModelInfo; prov
       <td className="pr-2 py-1"><EditText value={String(m.max_tokens)} onSave={v => save({ max_tokens: Number(v) || m.max_tokens })} disabled={busy} width={70} /></td>
       </>)}
       <td className="pr-2 py-1"><EditText value={String(m.fallback_order)} onSave={v => save({ fallback_order: Number(v) || 100 })} disabled={busy} width={50} /></td>
-      {m.role !== 'voice' && <td className="pr-2 py-1" style={{ minWidth: 180 }}>
+      {!isAudio(m.role) && <td className="pr-2 py-1" style={{ minWidth: 180 }}>
         <button type="button" className="chip" disabled={testing || !runnable} onClick={() => void doTest()}
           title={runnable ? undefined : t('aiSettings.testNeedsOn')}>
           {testing ? t('aiSettings.testing') : t('aiSettings.test')}
@@ -251,16 +253,16 @@ function AddModel({ providers, busy, onAdd }: { providers: ProviderInfo[]; busy:
             {ROLES.map(r => <option key={r} value={r}>{t(`aiSettings.role.${r}` as MessageKey)}</option>)}
           </select>
         </label>
-        <label className="flex flex-col">{t(role === 'voice' ? 'aiSettings.col.pricePerMinute' : 'aiSettings.col.priceIn')}
+        <label className="flex flex-col">{t(isAudio(role) ? 'aiSettings.col.pricePerMinute' : 'aiSettings.col.priceIn')}
           <input className="sbar-search" dir="ltr" value={pin} onChange={e => setPin(e.target.value)} style={{ width: 80 }} />
         </label>
-        {role !== 'voice' && <label className="flex flex-col">{t('aiSettings.col.priceOut')}
+        {!isAudio(role) && <label className="flex flex-col">{t('aiSettings.col.priceOut')}
           <input className="sbar-search" dir="ltr" value={pout} onChange={e => setPout(e.target.value)} style={{ width: 80 }} />
         </label>}
         <button type="button" className="chip active" disabled={!valid || busy} onClick={() => {
           onAdd({ provider_id: providerId, model: model.trim(), label: model.trim(), role,
-            price_in_per_m: role === 'voice' || pin.trim() === '' ? null : Number(pin), price_out_per_m: role === 'voice' || pout.trim() === '' ? null : Number(pout),
-            price_per_minute: role === 'voice' && pin.trim() !== '' ? Number(pin) : null })
+            price_in_per_m: isAudio(role) || pin.trim() === '' ? null : Number(pin), price_out_per_m: isAudio(role) || pout.trim() === '' ? null : Number(pout),
+            price_per_minute: isAudio(role) && pin.trim() !== '' ? Number(pin) : null })
           setModel(''); setPin(''); setPout('')
         }}>{t('aiSettings.add')}</button>
       </div>
