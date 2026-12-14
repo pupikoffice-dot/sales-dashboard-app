@@ -6,6 +6,7 @@ import {
   saveLimits, setProviderEnabled, testModel, updateModel,
   type AiLimits, type ModelInfo, type ModelPatch, type ModelRole, type ProviderInfo, type TestResult,
 } from '../../../lib/aiSettingsApi'
+import { PriceCheckSection } from './PriceCheckSection'
 import type { MessageKey } from '../../../i18n/types'
 
 const RED = '#c62828', GREEN = '#2e7d32', GREY = '#6b7280'
@@ -76,6 +77,8 @@ export function AiSettingsPage() {
         <ModelSection key={role} role={role} models={(models.data ?? []).filter(m => m.role === role)} providers={provs}
           runnable={runnable} busy={run.isPending} run={fn => run.mutate(fn)} />
       ))}
+
+      <PriceCheckSection models={models.data ?? []} onApplied={refresh} />
 
       <AddModel providers={provs} busy={run.isPending} onAdd={m => run.mutate(() => addModel(m))} />
 

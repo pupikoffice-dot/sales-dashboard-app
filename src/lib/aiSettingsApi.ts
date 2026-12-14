@@ -100,3 +100,49 @@ export async function fetchKeyStatus(): Promise<Record<string, boolean>> {
 export async function testModel(modelId: number): Promise<TestResult> {
   return aiAdmin<TestResult>({ action: 'test', model_id: modelId })
 }
+
+// ---- Weekly price check (suggestions only; nothing changes until a super admin applies one) ----
+export interface PriceSuggestion {
+  id: number; kind: 'change' | 'cheaper' | 'unmatched'; model_id: number
+  old_in: number | null; old_out: number | null; new_in: number | null; new_out: number | null
+  alt_model: string | null; note: string | null; created_at: string
+}
+export interface PriceCheck { at: string; ok: boolean; models_seen: number | null; changes: number; cheaper: number; error: string | null }
+
+const numOrNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v))
+
+export async function fetchPriceSuggestions(): Promise<PriceSuggestion[]> {
+  const { data, error } = await supabase.from('ai_price_suggestions').select('*').eq('status', 'pending').order('kind').order('id')
+  if (error) throw error
+  return (data ?? []).map(r => ({ ...r, old_in: numOrNull(r.old_in), old_out: numOrNull(r.old_out), new_in: numOrNull(r.new_in), new_out: numOrNull(r.new_out) })) as PriceSuggestion[]
+}
+
+export async function fetchLastPriceCheck(): Promise<PriceCheck | null> {
+  const { data, error } = await supabase.from('ai_price_checks').select('at, ok, models_seen, changes, cheaper, error').order('at', { ascending: false }).limit(1).maybeSingle()
+  if (error) throw error
+  return (data as PriceCheck | null) ?? null
+}
+
+export async function runPriceCheck(): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('ai-price-check', { body: {} })
+  if (error) {
+    const ctx = (error as { context?: Response }).context
+    if (ctx && typeof ctx.json === 'function') {
+      try { const j = await ctx.json(); if (j?.error) throw new Error(String(j.error)) } catch (e) { if (e instanceof Error && e.message) throw e }
+    }
+    throw error
+  }
+  const err = (data as { error?: string } | null)?.error
+  if (err) throw new Error(err)
+}
+
+export async function applyPriceSuggestion(id: number): Promise<void> {
+  const { error } = await supabase.rpc('ai_apply_price_suggestion', { p_id: id })
+  if (error) throw error
+}
+
+export async function dismissPriceSuggestion(id: number): Promise<void> {
+  const { data } = await supabase.auth.getUser()
+  const { error } = await supabase.from('ai_price_suggestions').update({ status: 'dismissed', decided_at: new Date().toISOString(), decided_by: data.user?.id ?? null }).eq('id', id)
+  if (error) throw error
+}
