@@ -102,6 +102,7 @@ export function AssistantPage() {
   const ask = () => {
     const q = text.trim()
     if (!q || send.isPending) return
+    dictation.cancel()
     setError(null)
     setMsgs(m => [...m, { id: null, role: 'user', content: q, meta: {} }])
     setText('')

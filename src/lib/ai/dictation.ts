@@ -47,6 +47,8 @@ export function useDictation(locale: string, getText: () => string, setText: (v:
   const rec = useRef<RecognitionLike | null>(null)
 
   const stop = useCallback(() => { rec.current?.stop() }, [])
+  // used on send: drop whatever is still being recognised so it cannot refill the box
+  const cancel = useCallback(() => { const r = rec.current; rec.current = null; setListening(false); r?.abort() }, [])
 
   const start = useCallback(() => {
     const C = ctor()
@@ -65,6 +67,7 @@ export function useDictation(locale: string, getText: () => string, setText: (v:
     r.continuous = !ios
     r.interimResults = true
     r.onresult = e => {
+      if (rec.current !== r) return          // cancelled (message was sent): ignore late words
       let spoken = ''
       for (let i = 0; i < e.results.length; i++) spoken += e.results[i][0].transcript
       if (spoken.trim()) heard = true
@@ -74,6 +77,7 @@ export function useDictation(locale: string, getText: () => string, setText: (v:
     r.onerror = e => { if (e.error !== 'aborted') setProblem(e.error) }
     r.onend = () => {
       // on iPhone keep listening for the next phrase until the user taps stop
+      if (rec.current !== r) return
       if (ios && !stopped && heard && restarts < 20) {
         restarts++
         currentBase = joinDictation(currentBase, spokenSoFar)
@@ -93,5 +97,5 @@ export function useDictation(locale: string, getText: () => string, setText: (v:
   // leaving the page must release the microphone
   useEffect(() => () => { rec.current?.abort() }, [])
 
-  return { listening, problem, start, stop, supported: dictationSupported() }
+  return { listening, problem, start, stop, cancel, supported: dictationSupported() }
 }
