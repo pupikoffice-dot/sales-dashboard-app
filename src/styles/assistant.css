@@ -93,3 +93,4 @@
   .ai-dock { position: sticky; bottom: 0; padding: 8px 12px 12px; background: var(--bg); }
   .ai-user { max-width: 92%; }
 }
+.ai-mic:disabled { opacity: .55; cursor: progress; }

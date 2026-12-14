@@ -7,6 +7,7 @@ import {
 } from '../../lib/aiChatApi'
 import { parseMarkdown, type Block, type Inline } from '../../lib/ai/miniMarkdown'
 import { useDictation } from '../../lib/ai/dictation'
+import { fetchVoiceEnabled, recordingSupported, useServerVoice } from '../../lib/ai/serverVoice'
 import '../../styles/assistant.css'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -64,6 +65,13 @@ export function AssistantPage() {
   textRef.current = text
   const getText = useCallback(() => textRef.current, [])
   const dictation = useDictation(locale, getText, setText)
+  const voiceOn = useQuery({ queryKey: ['ai-voice-enabled'], queryFn: fetchVoiceEnabled, staleTime: 5 * 60_000 })
+  const serverVoice = useServerVoice(locale, getText, setText)
+  // Server-side speech-to-text (good Hebrew) when switched on in the AI settings; otherwise the browser's own dictation.
+  const useServer = voiceOn.data === true && recordingSupported()
+  const mic = useServer
+    ? { show: true, on: serverVoice.recording, busy: serverVoice.busy, problem: serverVoice.problem, toggle: serverVoice.recording ? serverVoice.stop : () => void serverVoice.start() }
+    : { show: dictation.supported, on: dictation.listening, busy: false, problem: dictation.problem, toggle: dictation.listening ? dictation.stop : dictation.start }
   const convs = useQuery({ queryKey: ['ai-conversations'], queryFn: fetchConversations })
   const myCos = useQuery({ queryKey: ['ai-my-companies'], queryFn: fetchMyCompanies, staleTime: 5 * 60_000 })
   const allCos = myCos.data ?? []
@@ -103,6 +111,7 @@ export function AssistantPage() {
     const q = text.trim()
     if (!q || send.isPending) return
     dictation.cancel()
+    serverVoice.cancel()
     setError(null)
     setMsgs(m => [...m, { id: null, role: 'user', content: q, meta: {} }])
     setText('')
@@ -188,7 +197,7 @@ export function AssistantPage() {
                   <div className="ai-bot-body"><div className="ai-think"><i /><i /><i /></div></div>
                 </div>
               )}
-              {(error || dictation.problem) && <div role="alert" className="ai-err">{error ?? (dictation.problem === 'not-allowed' ? t('assistant.micDenied') : `${t('assistant.micFailed')} (${dictation.problem})`)}</div>}
+              {(error || mic.problem) && <div role="alert" className="ai-err">{error ?? (mic.problem === 'not-allowed' ? t('assistant.micDenied') : `${t('assistant.micFailed')} (${mic.problem})`)}</div>}
               <div ref={bottom} />
             </div>
           )}
@@ -218,11 +227,11 @@ export function AssistantPage() {
               </button>
               </div>
               <div className="ai-right">
-                {dictation.supported && (
+                {mic.show && (
                   <button
-                    type="button" className={`ai-mic${dictation.listening ? ' on' : ''}`} aria-pressed={dictation.listening}
-                    onClick={dictation.listening ? dictation.stop : dictation.start}
-                    aria-label={t(dictation.listening ? 'assistant.micStop' : 'assistant.mic')} title={t(dictation.listening ? 'assistant.micStop' : 'assistant.mic')}
+                    type="button" className={`ai-mic${mic.on ? ' on' : ''}`} aria-pressed={mic.on} aria-busy={mic.busy} disabled={mic.busy}
+                    onClick={mic.toggle}
+                    aria-label={t(mic.on ? 'assistant.micStop' : 'assistant.mic')} title={t(mic.on ? 'assistant.micStop' : 'assistant.mic')}
                   >
                     <MicIcon />
                   </button>

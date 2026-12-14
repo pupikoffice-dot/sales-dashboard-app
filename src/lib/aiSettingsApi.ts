@@ -27,7 +27,7 @@ export async function fetchProviders(): Promise<ProviderInfo[]> {
 export async function fetchModels(): Promise<ModelInfo[]> {
   const { data, error } = await supabase.from('ai_models').select('*').order('role').order('fallback_order').order('id')
   if (error) throw error
-  return (data ?? []).map(m => ({ ...m, price_in_per_m: m.price_in_per_m === null ? null : Number(m.price_in_per_m), price_out_per_m: m.price_out_per_m === null ? null : Number(m.price_out_per_m) })) as ModelInfo[]
+  return (data ?? []).map(m => ({ ...m, price_in_per_m: m.price_in_per_m === null ? null : Number(m.price_in_per_m), price_out_per_m: m.price_out_per_m === null ? null : Number(m.price_out_per_m), price_per_minute: m.price_per_minute === null || m.price_per_minute === undefined ? null : Number(m.price_per_minute) })) as ModelInfo[]
 }
 
 export async function fetchLimits(): Promise<AiLimits> {
@@ -52,14 +52,14 @@ export async function setProviderEnabled(id: string, enabled: boolean): Promise<
   if (error) throw error
 }
 
-export type ModelPatch = Partial<Pick<ModelInfo, 'enabled' | 'model' | 'label' | 'price_in_per_m' | 'price_out_per_m' | 'max_tokens' | 'fallback_order' | 'options'>>
+export type ModelPatch = Partial<Pick<ModelInfo, 'enabled' | 'model' | 'label' | 'price_in_per_m' | 'price_out_per_m' | 'price_per_minute' | 'max_tokens' | 'fallback_order' | 'options'>>
 
 export async function updateModel(id: number, patch: ModelPatch): Promise<void> {
   const { error } = await supabase.from('ai_models').update({ ...patch, ...(await stamp()) }).eq('id', id)
   if (error) throw error
 }
 
-export async function addModel(m: { provider_id: string; model: string; label: string; role: ModelRole; price_in_per_m: number | null; price_out_per_m: number | null }): Promise<void> {
+export async function addModel(m: { provider_id: string; model: string; label: string; role: ModelRole; price_in_per_m: number | null; price_out_per_m: number | null; price_per_minute?: number | null }): Promise<void> {
   const { error } = await supabase.from('ai_models').insert({ ...m, ...(await stamp()) })
   if (error) throw error
 }

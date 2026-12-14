@@ -2,7 +2,7 @@
 // Pure TypeScript (no Deno APIs) so the web app's tests can import it.
 
 export type ProviderKind = 'anthropic' | 'gemini' | 'openai_compatible'
-export type ModelRole = 'retrieval' | 'analysis' | 'router'
+export type ModelRole = 'retrieval' | 'analysis' | 'router' | 'voice'
 
 export interface ProviderRow {
   id: string
@@ -24,6 +24,7 @@ export interface ModelRow {
   is_default: boolean
   price_in_per_m: number | null
   price_out_per_m: number | null
+  price_per_minute?: number | null         // voice role: USD per minute of audio
   max_tokens: number
   options: Record<string, unknown>
   fallback_order: number
