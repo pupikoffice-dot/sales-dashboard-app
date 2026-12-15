@@ -111,6 +111,7 @@ export const messages = {
   'nav.opsDeliveries': 'Deliveries',
   'nav.stockBrand': 'Stock by brand',
   'nav.collapseSidebar': 'Shrink the menu to icons',
+  'nav.menuToTop': 'Menu: jump to top',
   'nav.expandSidebar': 'Open the full menu',
   'nav.stockHistory': 'Stock history',
   'nav.itemsIndex': 'Items',

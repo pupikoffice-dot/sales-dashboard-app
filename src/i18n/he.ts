@@ -113,6 +113,7 @@ export const messages: Record<keyof typeof en, string> = {
   'nav.opsDeliveries': 'משלוחים',
   'nav.stockBrand': 'מלאי לפי מותג',
   'nav.collapseSidebar': 'כווץ את התפריט לסמלים',
+  'nav.menuToTop': 'תפריט: קפוץ למעלה',
   'nav.expandSidebar': 'פתח את התפריט המלא',
   'nav.stockHistory': 'היסטוריית מלאי',
   'nav.itemsIndex': 'פריטים',

@@ -452,6 +452,19 @@ export function DashboardLayout() {
             {sidebarOpen ? '✕' : '☰'}
           </button>
         )}
+        {!hideNavigation && (
+          <button
+            type="button"
+            className="menu-top-btn"
+            aria-label={t('nav.menuToTop')}
+            title={t('nav.menuToTop')}
+            onClick={() =>
+              document.querySelector('.dashboard-sidebar')?.scrollTo({ top: 0, behavior: 'smooth' })
+            }
+          >
+            ⤒
+          </button>
+        )}
         <div className="hdr-brand">
           <h1>
             {t('header.title')}

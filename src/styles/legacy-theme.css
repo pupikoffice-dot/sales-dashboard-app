@@ -282,6 +282,30 @@ html[data-theme='light'] .dashboard-suite-disclaimer {
   color: var(--acc);
 }
 
+.menu-top-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  background: var(--sur2);
+  border: 1px solid var(--bdr);
+  color: var(--txt);
+  border-radius: 10px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.menu-top-btn:hover {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+
+body.sales-agent-no-nav .menu-top-btn {
+  display: none !important;
+}
+
 .sidebar-backdrop {
   display: none;
 }
