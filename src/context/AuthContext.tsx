@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { queryClient } from '../lib/queryClient'
 import { forgetCacheKey } from '../lib/cacheCrypto'
+import { isEmailLogin, usernameToAuthEmail } from '../lib/loginIdentifier'
 
 interface AuthContextValue {
   session: Session | null
@@ -68,12 +69,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const adminPending = userId !== null && adminCheckedFor !== userId
 
   async function signIn(login: string, password: string) {
-    let email = login.trim()
-    if (!email.includes('@')) {
-      const { data, error } = await supabase.rpc('resolve_dashboard_login', { p_login: email })
-      if (error || !data) return { error: 'Invalid login or password' }
-      email = data as string
-    }
+    // Username accounts always sign in as <username>@dashboard.local, so the
+    // address is built here; no lookup that would reveal which usernames exist.
+    const typed = login.trim()
+    const email = isEmailLogin(typed) ? typed : usernameToAuthEmail(typed)
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     return { error: error?.message ?? null }
   }
