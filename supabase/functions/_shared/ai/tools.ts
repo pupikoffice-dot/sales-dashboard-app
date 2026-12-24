@@ -10,6 +10,7 @@
 //
 // Pure TypeScript (no Deno APIs) so the web app's tests can import it.
 
+import { EXPENSE_SCOPES, expenseScopeError, expenseSummary } from './expenses.ts'
 import type { ToolCall, ToolDef, ToolResult } from './types.ts'
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>
@@ -103,6 +104,19 @@ export const AI_TOOLS: ToolDef[] = [
       client: { type: 'string', description: 'Client number or part of the name (optional)' },
       agent: { type: 'string', description: 'ERP agent number (optional)' },
       limit: { type: 'integer', description: 'Clients to list, 1-100 (default 20)' },
+    }, ['company']),
+  },
+  {
+    name: 'expenses',
+    description: 'Company expenses from the ERP, as on the dashboard Expenses pages (super admin only): total, the same months last year, per month, per category, the biggest expense cards, revenue and expenses as a percentage of revenue. company: pupik, mt, baloo, or group for a total (charges between group companies left out; use group for "all companies", never add companies yourself). Grow and Goldbug have no expense figures. Without year or through_month it covers the latest year, finished months only: always state the period. Filter with category (name or part of it) or card (number or part of the name); sort increase for what grew or fell most against last year. Positive = expense, negative = credit. If the answer has noData or noMatch, say that, never that the amount is zero.',
+    parameters: obj({
+      company: { type: 'string', enum: [...EXPENSE_SCOPES] },
+      year: { type: 'integer', description: 'Optional, default latest' },
+      through_month: { type: 'integer', description: 'Optional last month 1-12, default the last finished month' },
+      category: { type: 'string', description: 'Category name or part of it (optional)' },
+      card: { type: 'string', description: 'Card number or part of its name (optional)' },
+      sort: { type: 'string', enum: ['amount', 'increase'], description: 'Order of the cards, default amount' },
+      limit: { type: 'integer', description: 'Cards to list, 1-50 (default 15)' },
     }, ['company']),
   },
   {
@@ -208,7 +222,17 @@ export function resolveScope(requested: unknown, allowed: unknown): string[] {
 
 async function run(name: string, input: Record<string, unknown>, rpc: Rpc, scope?: string[]): Promise<unknown> {
   const co = str(input.company)
-  if (name !== 'my_access' && !(COMPANIES as readonly string[]).includes(co)) return { error: 'Unknown company. Use pupik, mt, grow or gold.' }
+  // Expenses has its own company list (Baloo and the group total) and its own tick-box rule.
+  if (name === 'expenses') {
+    if (co === 'gold') return { noData: true, note: 'Goldbug expenses are deliberately not shown on the dashboard: since mid-2026 an outside accounting firm keeps its books, so the ERP figures are incomplete. Say they are not available here, never that there were none.' }
+    if (co === 'grow') return { noData: true, note: 'There are no separate expense figures for Grow. This does not mean there were no expenses: say they are not available.' }
+    if (!(EXPENSE_SCOPES as readonly string[]).includes(co)) return { error: 'Unknown company. Use pupik, mt, baloo or group.' }
+    const refused = expenseScopeError(co, scope)
+    if (refused) return { error: refused }
+    const data = await call(rpc, 'get_expense_data', {})
+    return data === null ? NO_ACCESS : expenseSummary(data as Parameters<typeof expenseSummary>[0], input)
+  }
+  if (name !== 'my_access' &&!(COMPANIES as readonly string[]).includes(co)) return { error: 'Unknown company. Use pupik, mt, grow or gold.' }
   if (name !== 'my_access' && scope && scope.length && !scope.includes(co)) {
     return { error: `The user limited this question to: ${scope.join(', ')}. Do not use ${co}; ask the user to tick it if they want it included.` }
   }
