@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode, type KeyboardEvent } from 'react'
 import { companyLabel } from '../../lib/salesMetrics'
 import type { LogicalCompany } from '../../types/dashboard'
 
@@ -54,9 +54,16 @@ export function PurchaseSearchBar({
 }
 
 /** One KPI tile (label, value, optional small note). */
-export function Kpi({ label, value, note, tone, hint }: { label: string; value: ReactNode; note?: ReactNode; tone?: 'grn' | 'amber'; hint?: string }) {
+export function Kpi({ label, value, note, tone, hint, onClick }: { label: string; value: ReactNode; note?: ReactNode; tone?: 'grn' | 'amber'; hint?: string; onClick?: () => void }) {
+  // With onClick the whole tile acts as a button (mouse and keyboard).
+  const action = onClick
+    ? {
+        role: 'button', tabIndex: 0, onClick, style: { cursor: 'pointer' },
+        onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } },
+      }
+    : {}
   return (
-    <section className="hub-card hub-tile-kpi hub-span-3" title={hint}>
+    <section className="hub-card hub-tile-kpi hub-span-3" title={hint} {...action}>
       <div className="hub-kpi-lbl">{label}</div>
       <div className="hub-kpi-main">
         <span className={`hub-kpi-val${tone ? ` ${tone}` : ''}`}>{value}</span>

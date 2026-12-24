@@ -980,6 +980,7 @@ export const messages: Record<keyof typeof en, string> = {
   'pc.client.docs12': 'מסמכים, 12 חודשים אחרונים',
   'pc.client.firstPurchase': 'רכישה ראשונה {date}',
   'pc.client.openDebt': 'חוב פתוח',
+  'pc.client.openDebtHint': 'לחצו לפירוט החוב לפי חודשים',
   'pc.client.openDebtOld': 'מזה חוב ישן {amount}',
   'pc.client.lastPurchase': 'רכישה אחרונה',
   'pc.client.daysAgo': 'לפני {n} ימים',

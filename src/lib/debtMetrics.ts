@@ -181,3 +181,16 @@ export function debtReportRows(debtData: DebtRow[]): DebtRow[] {
 export function companyDebtLabel(company: LogicalCompany): string {
   return company === 'pupik' ? 'Pupik' : company === 'mt' ? 'Monkeytime' : company
 }
+
+/** One client's open debt by age: old debt, then each month (oldest first). Same rows and total as the debt figure. */
+export function debtSpread(rows: DebtRow[]) {
+  const byMonth = new Map<string, number>()
+  for (const r of rows) {
+    for (const m of debtMonths(r.months)) byMonth.set(m.label, (byMonth.get(m.label) ?? 0) + (m.amount || 0))
+  }
+  return {
+    old: rows.reduce((s, r) => s + (r.oldDebt || 0), 0),
+    months: sortDebtMonthLabels([...byMonth.keys()]).map(label => ({ label, amount: byMonth.get(label)! })).filter(m => m.amount !== 0),
+    total: rows.reduce((s, r) => s + debtRowTotal(r), 0),
+  }
+}

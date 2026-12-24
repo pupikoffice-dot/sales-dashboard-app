@@ -979,6 +979,7 @@ export const messages = {
   'pc.client.docs12': 'Documents, last 12 months',
   'pc.client.firstPurchase': 'first purchase {date}',
   'pc.client.openDebt': 'Open debt',
+  'pc.client.openDebtHint': 'Press to see the debt by month',
   'pc.client.openDebtOld': 'of which old debt {amount}',
   'pc.client.lastPurchase': 'Last purchase',
   'pc.client.daysAgo': '{n} days ago',

@@ -15,7 +15,8 @@ import { MarginNote } from '../../components/rnd/marginShared'
 import { useDashboardAccess } from '../../context/DashboardAccessContext'
 import { useAuth } from '../../context/AuthContext'
 import { useDashboardData } from '../../hooks/useDashboardData'
-import { debtRowTotal } from '../../lib/debtMetrics'
+import { debtSpread } from '../../lib/debtMetrics'
+import { ClientDebtSpread } from '../../components/rnd/ClientDebtSpread'
 import { canShowOversiteModule } from '../../lib/oversiteModuleGate'
 import { useLocale } from '../../context/LocaleContext'
 import { attachMargin, fmtPct, hasMarginData, marginOf, type CostCover } from '../../lib/grossMargin'
@@ -96,7 +97,7 @@ export function ClientCardPage() {
   const { t, monthNames } = useLocale()
   const { access } = useDashboardAccess()
   const { isSuperAdmin } = useAuth()
-  const { debtRows } = useDashboardData()
+  const { debtRows, debtLastUpdate, data: dashboardData } = useDashboardData()
   const { isPreviewing, previewUser } = usePreview()
   const asUser = isPreviewing ? (previewUser?.id ?? null) : null
   const [params, setParams] = useSearchParams()
@@ -344,8 +345,10 @@ export function ClientCardPage() {
   const clientDebt = useMemo(() => {
     if (!data || data.client.isChain || !canShowOversiteModule(access, 'debt', isSuperAdmin)) return null
     const rows = debtRows.filter(r => r.company === company && String(r.clientID) === String(data.client.id))
-    return { total: rows.reduce((s, r) => s + debtRowTotal(r), 0), old: rows.reduce((s, r) => s + (r.oldDebt || 0), 0) }
+    return debtSpread(rows)
   }, [data, debtRows, company, access, isSuperAdmin])
+  // Which client's debt popup is open (closes by itself when another client is picked).
+  const [debtOpenFor, setDebtOpenFor] = useState<string | null>(null)
 
   if (!company) return <p className="status-msg">{t('pc.noCompanies')}</p>
 
@@ -512,7 +515,10 @@ export function ClientCardPage() {
               />
             ) : null}
             {clientDebt ? (
-              <Kpi label={t('pc.client.openDebt')} value={fmt0(clientDebt.total)} note={clientDebt.old > 0 ? t('pc.client.openDebtOld', { amount: fmt0(clientDebt.old) }) : undefined} tone={clientDebt.total > 0 ? 'amber' : undefined} />
+              <Kpi label={t('pc.client.openDebt')} value={fmt0(clientDebt.total)} note={clientDebt.old > 0 ? t('pc.client.openDebtOld', { amount: fmt0(clientDebt.old) }) : undefined} tone={clientDebt.total > 0 ? 'amber' : undefined} hint={t('pc.client.openDebtHint')} onClick={clientDebt.total !== 0 ? () => setDebtOpenFor(String(data.client.id)) : undefined} />
+            ) : null}
+            {clientDebt && debtOpenFor === String(data.client.id) ? (
+              <ClientDebtSpread name={data.client.name ?? String(data.client.id)} spread={clientDebt} updated={(company ? dashboardData?.debtFileDates?.[company] : undefined) || debtLastUpdate} onClose={() => setDebtOpenFor(null)} />
             ) : null}
             <Kpi label={t('pc.client.lastPurchase')} value={since == null ? '—' : t('pc.client.daysAgo', { n: since })} note={data.last ? fmtDate(data.last) : undefined} tone={since != null && since > 90 ? 'amber' : undefined} />
 
