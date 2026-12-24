@@ -126,3 +126,28 @@ describe('trimming', () => {
     expect((t.brandSales as Array<{ net: number }>).slice(0, 3).map(b => b.net)).toEqual([11, 10, 9])
   })
 })
+
+describe('customer_debt', () => {
+  it('passes filters through and never sends view-as', async () => {
+    const calls: Call[] = []
+    await runTool(tc('customer_debt', { company: 'pupik', client: ' KSP ', agent: '7', limit: 5, p_as: 'x' }),
+      fakeRpc({ ai_customer_debt: { total: 1 } }, calls))
+    expect(calls).toEqual([{ fn: 'ai_customer_debt', args: { p_company: 'pupik', p_client: 'KSP', p_agent: '7', p_limit: 5 } }])
+  })
+
+  it('uses empty filters and 20 rows by default', async () => {
+    const calls: Call[] = []
+    await runTool(tc('customer_debt', { company: 'mt' }), fakeRpc({ ai_customer_debt: { total: 1 } }, calls))
+    expect(calls[0].args).toEqual({ p_company: 'mt', p_client: null, p_agent: null, p_limit: 20 })
+  })
+
+  it('reports no access instead of an empty debt', async () => {
+    const r = await runTool(tc('customer_debt', { company: 'pupik' }), fakeRpc({}))
+    expect(JSON.parse(r.content).noAccess).toBe(true)
+  })
+
+  it('marks Grow debt as old data from an inactive company', async () => {
+    const r = await runTool(tc('customer_debt', { company: 'grow' }), fakeRpc({ ai_customer_debt: { total: 1 } }))
+    expect(JSON.parse(r.content).warning).toMatch(/no longer active/)
+  })
+})

@@ -96,6 +96,16 @@ export const AI_TOOLS: ToolDef[] = [
     parameters: obj({ company }, ['company']),
   },
   {
+    name: 'customer_debt',
+    description: 'Open customer debt, as on the dashboard Oversight page: total, old debt, amount per month, debt per agent, and the clients owing most (each with old debt and months). Filter by client (number or part of the name) to see one client\'s debt and its age, or by agent number. Negative amounts are credit balances. The figures are from the last ERP debt export, not live: always state the date in asOf. If clientCount is above 1 for a client filter, total is the sum of several clients: list them or ask which one. If the answer has noData or noMatch, say that, never that the debt is zero. Grow is no longer active: in a total across companies, leave Grow out of the sum and show its figure separately as old data.',
+    parameters: obj({
+      company,
+      client: { type: 'string', description: 'Client number or part of the name (optional)' },
+      agent: { type: 'string', description: 'ERP agent number (optional)' },
+      limit: { type: 'integer', description: 'Clients to list, 1-100 (default 20)' },
+    }, ['company']),
+  },
+  {
     name: 'order_item',
     description: 'The order recommendation for one item: stock, sales rate, forecast, what is already on order or on the way, suggested order quantity, run-out date and order-by date. rate12 and forecast_rate are pieces PER DAY (multiply by 30.4 for a month); *_months fields are months. Not available to users limited to agents.',
     parameters: obj({ company, sku: { type: 'string' } }, ['company', 'sku']),
@@ -264,6 +274,15 @@ async function run(name: string, input: Record<string, unknown>, rpc: Rpc, scope
     case 'yearly_overview': {
       const y = await call(rpc, 'get_yearly_overview', { p_company: co, p_as: null })
       return y === null ? NO_ACCESS : trimYearly(y as Record<string, unknown>)
+    }
+    case 'customer_debt': {
+      const res = await call(rpc, 'ai_customer_debt', {
+        p_company: co, p_client: str(input.client) || null, p_agent: str(input.agent) || null, p_limit: Number(input.limit) || 20,
+      })
+      if (res === null) return NO_ACCESS
+      return co === 'grow'
+        ? { warning: 'Grow is no longer active. This is old data, not current debt: say so. Never add it into a total with other companies; show it separately.', ...(res as Record<string, unknown>) }
+        : res
     }
     case 'order_item': {
       const res = await call(rpc, 'get_order_item', { p_company: co, p_sku: str(input.sku), p_as: null }) as { row: Record<string, unknown> | null } | null
