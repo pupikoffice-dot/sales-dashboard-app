@@ -354,6 +354,16 @@ export function DashboardLayout() {
             )}
             {canManageUsers && (
             <NavLink
+              to="/admin/held-stock"
+              onClick={() => setSidebarOpen(false)}
+              className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
+            >
+              <NavIcon id="nav.adminHeldStock" />
+                <span className="nav-txt">{t('nav.adminHeldStock')}</span>
+            </NavLink>
+            )}
+            {canManageUsers && (
+            <NavLink
               to="/admin/data-health"
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
@@ -636,6 +646,7 @@ const NAV_ICONS: Record<string, string> = {
   'nav.adminClasses': '🔑',
   'nav.adminModules': '🧩',
   'nav.adminDataHealth': '🩺',
+  'nav.adminHeldStock': '🔒',
   'nav.adminChains': '🔗',
   'nav.adminReturnReasons': '↩',
   'nav.adminDataReports': '🗺',

@@ -34,6 +34,7 @@ const UsersPage = lazy(() => import('./pages/admin/UsersPage').then(m => ({ defa
 const ClassesPage = lazy(() => import('./pages/admin/ClassesPage').then(m => ({ default: m.ClassesPage })))
 const ModulesPage = lazy(() => import('./pages/admin/ModulesPage').then(m => ({ default: m.ModulesPage })))
 const ChainsPage = lazy(() => import('./pages/admin/ChainsPage').then(m => ({ default: m.ChainsPage })))
+const HeldStockPage = lazy(() => import('./pages/admin/HeldStockPage').then(m => ({ default: m.HeldStockPage })))
 const DataHealthPage = lazy(() => import('./pages/admin/DataHealthPage').then(m => ({ default: m.DataHealthPage })))
 const ReturnReasonsPage = lazy(() => import('./pages/admin/tables/ReturnReasonsPage').then(m => ({ default: m.ReturnReasonsPage })))
 const DataReportsPage = lazy(() => import('./pages/admin/tables/DataReportsPage').then(m => ({ default: m.DataReportsPage })))
@@ -95,6 +96,7 @@ function ProtectedApp() {
         {isSuperAdmin && <Route path="admin/classes" element={<ClassesPage />} />}
         {isSuperAdmin && <Route path="admin/modules" element={<ModulesPage />} />}
         {isSuperAdmin && <Route path="admin/chains" element={<ChainsPage />} />}
+        {canManageUsers && <Route path="admin/held-stock" element={<HeldStockPage />} />}
         {canManageUsers && <Route path="admin/data-health" element={<DataHealthPage />} />}
         {canManageUsers && <Route path="admin/tables/return-reasons" element={<ReturnReasonsPage />} />}
         {canManageUsers && <Route path="admin/tables/data-reports" element={<DataReportsPage />} />}
