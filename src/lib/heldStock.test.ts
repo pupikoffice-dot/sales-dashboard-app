@@ -5,8 +5,10 @@ const status = (file_modified_at: string | null, items: number) => ({ file_modif
 
 describe('heldView', () => {
   it('never shows rows when there is no current file', () => {
-    expect(heldView(null)).toBe('none')
     expect(heldView(status(null, 0))).toBe('none')
+  })
+  it('says when a company has no held warehouse at all', () => {
+    expect(heldView(null)).toBe('untracked')
   })
   it('tells an empty warehouse from a missing file', () => {
     expect(heldView(status('2026-12-27T20:00:00Z', 0))).toBe('empty')
