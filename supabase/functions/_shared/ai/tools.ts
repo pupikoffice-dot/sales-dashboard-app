@@ -11,6 +11,7 @@
 // Pure TypeScript (no Deno APIs) so the web app's tests can import it.
 
 import { EXPENSE_SCOPES, expenseScopeError, expenseSummary } from './expenses.ts'
+import { brandStock, NOTHING_VISIBLE, type BrandSummary, type StockItemRow } from './stockBrand.ts'
 import { coverSummary, type CoverRow } from './stockCover.ts'
 import type { ToolCall, ToolDef, ToolResult } from './types.ts'
 
@@ -139,7 +140,7 @@ export const AI_TOOLS: ToolDef[] = [
   },
   {
     name: 'stock_cover',
-    description: 'How long each supplier\'s stock will last, as on the Import stock cover page: out-of-stock and soon-empty items per supplier, and the items that run out first. ALWAYS use this (not digests or find_items) when a question names a supplier or brand and asks what will run out or about its stock. If it answers noData, pass on that reason and stop: do not guess from other look-ups. Optional supplier (name or part). Slow to run: call once per company.',
+    description: 'How long each supplier\'s stock will last, as on the Import stock cover page: out-of-stock and soon-empty items per supplier, and the items that run out first. ALWAYS use this (not digests or find_items) when a question names a supplier or brand and asks what will run out or how long its stock will last. For how much stock there is now use stock_by_brand, for past stock stock_history. If it answers noData, pass on that reason and stop: do not guess from other look-ups. Optional supplier (name or part). Slow to run: call once per company.',
     parameters: obj({
       company, supplier: { type: 'string' },
       limit: { type: 'integer', description: 'Items to list, 1-50 (default 20)' },
@@ -149,6 +150,23 @@ export const AI_TOOLS: ToolDef[] = [
     name: 'item_cost_history',
     description: 'What one item cost on past imports, newest first (ILS per piece, with date, quantity and document), and its current cost. Only for users who may see costs.',
     parameters: obj({ company, sku: { type: 'string' } }, ['company', 'sku']),
+  },
+  {
+    name: 'stock_by_brand',
+    description: 'CURRENT stock per brand, as on the Stock by brand page: items, pieces and (only for users who may see costs) value in ILS at cost; with a brand (part of its name) also that brand\'s items with most pieces. If another company holds the brand it is listed in alsoHeldIn: mention it. Always state asOf, the time of the last stock load. Not for sales (sales_summary) or past stock (stock_history).',
+    parameters: obj({
+      company, brand: { type: 'string', description: 'Part of the brand name (optional)' },
+      limit: { type: 'integer', description: 'Brands or items to list, 1-60 (default 30)' },
+    }, ['company']),
+  },
+  {
+    name: 'stock_history',
+    description: 'PAST stock quantities (pieces only, no values) of one item (sku), one brand, or the whole company: start and end of a period, the points between, what changed most, and for one item the periods it was out of stock. For stock on one date give from and to the same date. Dates YYYY-MM-DD; without them the last 90 days. Always state the dates returned (the nearest recorded day is used) and say when figures are estimated (calculated from stock movements, not counted). Reliable history exists for Monkeytime only at present; pass on the reason the answer gives for other companies.',
+    parameters: obj({
+      company, from: { type: 'string' }, to: { type: 'string' },
+      sku: { type: 'string', description: 'Exact sku (find_items if unsure)' },
+      brand: { type: 'string', description: 'Part of the brand name' },
+    }, ['company']),
   },
   {
     name: 'order_item',
@@ -267,8 +285,8 @@ async function run(name: string, input: Record<string, unknown>, rpc: Rpc, scope
   if (name !== 'my_access' && scope && scope.length && !scope.includes(co)) {
     return { error: `The user limited this question to: ${scope.join(', ')}. Do not use ${co}; ask the user to tick it if they want it included.` }
   }
-  if (co === 'grow' && ['supplier_orders', 'purchases', 'stock_cover', 'item_cost_history'].includes(name)) {
-    return { noData: true, note: 'Grow is no longer active and has no supplier figures here. Say they are not available, never that they are zero.' }
+  if (co === 'grow' && ['supplier_orders', 'purchases', 'stock_cover', 'item_cost_history', 'stock_by_brand', 'stock_history'].includes(name)) {
+    return { noData: true, note: 'Grow is no longer active and has no supplier or stock figures here. Say they are not available, never that they are zero.' }
   }
   switch (name) {
     case 'supplier_orders': {
@@ -294,6 +312,25 @@ async function run(name: string, input: Record<string, unknown>, rpc: Rpc, scope
       const history = take(res.history, 15) ?? []
       if (!history.length && res.cost === null) return { currency: 'ILS', noData: true, note: 'No past import or cost is on file for this item. Do not say the cost is zero.' }
       return { currency: 'ILS', cost: res.cost, history }
+    }
+    case 'stock_by_brand': {
+      const summary = await call(rpc, 'get_stock_by_brand', {}) as BrandSummary | null
+      if (summary === null) return NO_ACCESS
+      if (!summary.rows.length) return NOTHING_VISIBLE
+      const brand = str(input.brand)
+      const [asOf, items] = await Promise.all([
+        call(rpc, 'ai_stock_asof', {}),
+        brand ? call(rpc, 'get_stock_items', {}) : null,
+      ])
+      return brandStock(summary, (items as { rows: StockItemRow[] } | null)?.rows ?? [], (asOf ?? {}) as Record<string, string>,
+        co, brand, Number(input.limit), scope)
+    }
+    case 'stock_history': {
+      const res = await call(rpc, 'ai_stock_history', {
+        p_company: co, p_from: str(input.from) || null, p_to: str(input.to) || null,
+        p_sku: str(input.sku) || null, p_brand: str(input.brand) || null,
+      })
+      return res ?? NO_ACCESS
     }
     case 'my_access':
       return (await call(rpc, 'ai_my_access', {})) ?? NO_ACCESS
