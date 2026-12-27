@@ -11,6 +11,7 @@
 // Pure TypeScript (no Deno APIs) so the web app's tests can import it.
 
 import { EXPENSE_SCOPES, expenseScopeError, expenseSummary } from './expenses.ts'
+import { coverSummary, type CoverRow } from './stockCover.ts'
 import type { ToolCall, ToolDef, ToolResult } from './types.ts'
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>
@@ -121,6 +122,35 @@ export const AI_TOOLS: ToolDef[] = [
     }, ['company']),
   },
   {
+    name: 'supplier_orders',
+    description: 'Goods ordered from SUPPLIERS that have not arrived yet (buying, not customer orders): kind ordered = open purchase order, with the asked delivery date; kind shipped = invoiced by the supplier and on the way, its date is the invoice or sailing date and NOT the arrival date (say so). Returns totals per supplier, overdue and undated quantities, the order lines and, if this user may see costs, values per currency. Never add different currencies together. Say how many lines are overdue (the date has passed) or have no date. Optional supplier (name or part) and item (SKU or name).',
+    parameters: obj({
+      company, supplier: { type: 'string' }, item: { type: 'string' },
+      limit: { type: 'integer', description: 'Lines to list, 1-100 (default 30)' },
+    }, ['company']),
+  },
+  {
+    name: 'purchases',
+    description: 'What was RECEIVED from suppliers in a period: imports and local purchases, shown separately (local purchases are net of returns to the supplier). Quantities, values in ILS as recorded in the ERP (only for users who may see costs), per supplier, per month and top items, each against the same dates one year earlier (see previousPeriod). Dates YYYY-MM-DD, inclusive; without dates = 1 January to today. Always state the period, and give imports and local purchases as two figures. A missing previous figure means there is no data, not zero. Never add companies into a group total: group companies buy from each other.',
+    parameters: obj({
+      company, from: { type: 'string' }, to: { type: 'string' }, supplier: { type: 'string' }, item: { type: 'string' },
+      limit: { type: 'integer', description: 'Suppliers and items to list, 1-50 (default 20)' },
+    }, ['company']),
+  },
+  {
+    name: 'stock_cover',
+    description: 'How long each supplier\'s stock will last, as on the Import stock cover page: out-of-stock and soon-empty items per supplier, and the items that run out first. ALWAYS use this (not digests or find_items) when a question names a supplier or brand and asks what will run out or about its stock. If it answers noData, pass on that reason and stop: do not guess from other look-ups. Optional supplier (name or part). Slow to run: call once per company.',
+    parameters: obj({
+      company, supplier: { type: 'string' },
+      limit: { type: 'integer', description: 'Items to list, 1-50 (default 20)' },
+    }, ['company']),
+  },
+  {
+    name: 'item_cost_history',
+    description: 'What one item cost on past imports, newest first (ILS per piece, with date, quantity and document), and its current cost. Only for users who may see costs.',
+    parameters: obj({ company, sku: { type: 'string' } }, ['company', 'sku']),
+  },
+  {
     name: 'order_item',
     description: 'The order recommendation for one item: stock, sales rate, forecast, what is already on order or on the way, suggested order quantity, run-out date and order-by date. rate12 and forecast_rate are pieces PER DAY (multiply by 30.4 for a month); *_months fields are months. Not available to users limited to agents.',
     parameters: obj({ company, sku: { type: 'string' } }, ['company', 'sku']),
@@ -139,7 +169,7 @@ export const AI_TOOLS: ToolDef[] = [
   },
   {
     name: 'digests',
-    description: 'Ready-made nightly summaries, exact figures. kind brand_vs_last_year: net sales per brand (and "(total)") for a period against the same days a year earlier; period mtd = month to date, last_month, ytd = year to date; sort change (biggest rise or fall in ILS, default) or net. kind lapsed_clients: clients who bought in the 12 months before a 90-day cutoff but not in the last 90 days, biggest first. kind running_out: visible items that are out of stock or need ordering now, most urgent first, with stock, sales rate, months left, order-by date and suggested order quantity (needs the Order recommendation right; refused for users limited to agents). kind client_changes: clients still buying whose net sales in the last 90 days are double or more (jump) or half or less (drop) of the same 90 days a year earlier, biggest change first; use it for "which clients dropped or jumped" and "unusual sales changes". Optional scope = part of a brand name, client name/id, item name/SKU or supplier. Fast and cheap: prefer it over sales_summary for "how are we doing against last year", "which brands are up or down", "which clients stopped buying", "what is running out / what should we order". Pupik only for now; users limited to agents see only their own agents, one row per agent.',
+    description: 'Ready-made nightly summaries, exact figures. kind brand_vs_last_year: net sales per brand (and "(total)") for a period against the same days a year earlier; period mtd = month to date, last_month, ytd = year to date; sort change (biggest rise or fall in ILS, default) or net. kind lapsed_clients: clients who bought in the 12 months before a 90-day cutoff but not in the last 90 days, biggest first. kind running_out: visible items that are out of stock or need ordering now, most urgent first, with stock, sales rate, months left, order-by date and suggested order quantity (needs the Order recommendation right; refused for users limited to agents). kind client_changes: clients still buying whose net sales in the last 90 days are double or more (jump) or half or less (drop) of the same 90 days a year earlier, biggest change first; use it for "which clients dropped or jumped" and "unusual sales changes". For what runs out at ONE named supplier or brand use stock_cover instead. Optional scope = part of a brand name, client name/id, item name/SKU or supplier. Fast and cheap: prefer it over sales_summary for "how are we doing against last year", "which brands are up or down", "which clients stopped buying", "what is running out / what should we order". Pupik only for now; users limited to agents see only their own agents, one row per agent.',
     parameters: obj({
       company,
       kind: { type: 'string', enum: ['brand_vs_last_year', 'lapsed_clients', 'running_out', 'client_changes'] },
@@ -237,7 +267,34 @@ async function run(name: string, input: Record<string, unknown>, rpc: Rpc, scope
   if (name !== 'my_access' && scope && scope.length && !scope.includes(co)) {
     return { error: `The user limited this question to: ${scope.join(', ')}. Do not use ${co}; ask the user to tick it if they want it included.` }
   }
+  if (co === 'grow' && ['supplier_orders', 'purchases', 'stock_cover', 'item_cost_history'].includes(name)) {
+    return { noData: true, note: 'Grow is no longer active and has no supplier figures here. Say they are not available, never that they are zero.' }
+  }
   switch (name) {
+    case 'supplier_orders': {
+      const res = await call(rpc, 'ai_supplier_orders', {
+        p_company: co, p_supplier: str(input.supplier) || null, p_item: str(input.item) || null, p_limit: Number(input.limit) || 30,
+      })
+      return res ?? NO_ACCESS
+    }
+    case 'purchases': {
+      const res = await call(rpc, 'ai_purchases', {
+        p_company: co, p_from: str(input.from) || null, p_to: str(input.to) || null,
+        p_supplier: str(input.supplier) || null, p_item: str(input.item) || null, p_limit: Number(input.limit) || 20,
+      })
+      return res ?? NO_ACCESS
+    }
+    case 'stock_cover': {
+      const rows = await call(rpc, 'get_import_cover', { p_company: co, p_show_hidden: true, p_as: null })
+      return rows === null ? NO_ACCESS : coverSummary(rows as CoverRow[], str(input.supplier), Number(input.limit))
+    }
+    case 'item_cost_history': {
+      const res = await call(rpc, 'get_item_cost_history', { p_company: co, p_sku: str(input.sku) }) as { cost: number | null; history: unknown[] } | null
+      if (res === null) return NO_ACCESS
+      const history = take(res.history, 15) ?? []
+      if (!history.length && res.cost === null) return { currency: 'ILS', noData: true, note: 'No past import or cost is on file for this item. Do not say the cost is zero.' }
+      return { currency: 'ILS', cost: res.cost, history }
+    }
     case 'my_access':
       return (await call(rpc, 'ai_my_access', {})) ?? NO_ACCESS
     case 'find_clients': {
