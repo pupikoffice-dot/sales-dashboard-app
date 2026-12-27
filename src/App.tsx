@@ -25,6 +25,7 @@ const OrderRecoPage = lazy(() => import('./pages/rnd/OrderRecoPage').then(m => (
 const SalesSpecificsPage = lazy(() => import('./pages/rnd/SalesSpecificsPage').then(m => ({ default: m.SalesSpecificsPage })))
 const ImportCoverPage = lazy(() => import('./pages/rnd/ImportCoverPage').then(m => ({ default: m.ImportCoverPage })))
 const ExpensesPage = lazy(() => import('./pages/expenses/ExpensesPage').then(m => ({ default: m.ExpensesPage })))
+const BrandCardPage = lazy(() => import('./pages/rnd/BrandCardPage').then(m => ({ default: m.BrandCardPage })))
 const ExpenseCardsPage = lazy(() => import('./pages/expenses/ExpenseCardsPage').then(m => ({ default: m.ExpenseCardsPage })))
 const MonthlyDataPage = lazy(() => import('./pages/rnd/MonthlyDataPage').then(m => ({ default: m.MonthlyDataPage })))
 const ItemsIndexPage = lazy(() => import('./pages/ItemsIndexPage').then(m => ({ default: m.ItemsIndexPage })))
@@ -81,6 +82,7 @@ function ProtectedApp() {
         <Route path="rnd/year" element={<RequireModule moduleId="rnd_year"><YearDetailPage /></RequireModule>} />
         <Route path="rnd/client" element={<RequireModule moduleId="rnd_client_card"><ClientCardPage /></RequireModule>} />
         <Route path="rnd/item" element={<RequireModule moduleId="rnd_item_card"><ItemCardPage /></RequireModule>} />
+        <Route path="rnd/brand" element={<RequireModule moduleId="rnd_brand_card"><BrandCardPage /></RequireModule>} />
         <Route path="rnd/order-reco" element={<RequireModule moduleId="rnd_order_reco"><OrderRecoPage /></RequireModule>} />
         <Route path="rnd/import-cover" element={<RequireModule moduleId="rnd_import_cover"><ImportCoverPage /></RequireModule>} />
         <Route path="rnd/sales-specifics" element={<RequireModule moduleId="rnd_sales_specifics"><SalesSpecificsPage /></RequireModule>} />

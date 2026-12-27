@@ -28,8 +28,9 @@ import {
 import type { LogicalCompany } from '../../types/dashboard'
 import { ReturnsDetail } from '../../components/rnd/ReturnsDetail'
 import { fmtDate } from '../../lib/dates'
+import { PastCosts } from '../../components/rnd/PastCosts'
 import { ItemCostTip } from '../../components/rnd/ItemCostTip'
-import { fetchItemCostHistory } from '../../lib/itemCostHistory'
+import { fetchItemCostHistory, pastCosts } from '../../lib/itemCostHistory'
 import { ItemOrderReco } from '../../components/rnd/ItemOrderReco'
 
 const COMPANY_ORDER: LogicalCompany[] = ['pupik', 'mt', 'gold']
@@ -432,6 +433,7 @@ export function ItemCardPage({ embedded }: { embedded?: { co: LogicalCompany; sk
               </div>
               <ClientRows rows={data.stopped} company={company} empty={t('pc.item.noStopped')} margins={marginData?.stopped} />
             </section>
+            {costQ.data && marginData ? <PastCosts rows={pastCosts(costQ.data)} /> : null}
             <section className="hub-card hub-span-12">
               <div className="hub-card-hdr"><h3>{t('pc.item.arrivals')}</h3></div>
               {data.moves.length ? (

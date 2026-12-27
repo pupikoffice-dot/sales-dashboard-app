@@ -22,6 +22,7 @@ export type DashboardModuleId =
   | 'rnd_grp_import'
   | 'rnd_client_card'
   | 'rnd_item_card'
+  | 'rnd_brand_card'
   | 'rnd_order_reco'
   | 'rnd_import_cover'
   | 'rnd_sales_specifics'

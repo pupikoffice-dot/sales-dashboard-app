@@ -410,6 +410,20 @@ export const DATA_ITEMS: DataItem[] = [
     ],
   },
   {
+    id: 'rnd_brand_card', area: 'rnd',
+    name: { en: 'Brand card', he: 'כרטיס מותג' },
+    where: { en: 'R&D > Cards > Brand card', he: 'מחקר ופיתוח > כרטיסים > כרטיס מותג' },
+    sources: [
+      { report: '891', role: { en: 'Sales of the brand by item, client and month', he: 'מכירות המותג לפי פריט, לקוח וחודש' } },
+      { report: '894', role: { en: 'Older months', he: 'חודשים קודמים' } },
+      { report: '907', role: { en: 'Item names and costs', he: 'שמות פריטים ועלויות' } },
+      { report: '896', role: { en: 'Import cost for the margin', he: 'עלות יבוא לרווח הגולמי' } },
+      { report: '063', role: { en: 'Open supplier orders', he: 'הזמנות ספק פתוחות' } },
+      { report: '064', role: { en: 'Supplier invoices on the way', he: 'חשבוניות ספק בדרך' } },
+      { report: '000', role: { en: 'Stock on hand', he: 'מלאי קיים' }, companies: PM },
+    ],
+  },
+  {
     id: 'rnd_order_reco', area: 'rnd',
     name: { en: 'Order recommendation', he: 'המלצת הזמנה' },
     where: { en: 'R&D > Import > Order recommendation', he: 'מחקר ופיתוח > יבוא > המלצת הזמנה' },

@@ -22,3 +22,5 @@
 .ict-pop table { width: 100%; margin-top: 4px; border-collapse: collapse; }
 .ict-pop th, .ict-pop td { padding: 3px 12px 3px 0; white-space: nowrap; text-align: start; }
 .ict-note { display: block; margin-top: 4px; opacity: 0.7; }
+/* KPI tiles clip their content; while the popup is open the tile that holds it must not, and it sits above its neighbours. */
+.hub-tile-kpi:has(.ict:hover, .ict:focus) { overflow: visible; position: relative; z-index: 30; }

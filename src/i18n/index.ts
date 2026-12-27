@@ -55,6 +55,7 @@ const NAV_KEYS: Record<string, MessageKey> = {
   rnd_year: 'nav.rndYear',
   rnd_client_card: 'nav.rndClientCard',
   rnd_item_card: 'nav.rndItemCard',
+  rnd_brand_card: 'nav.rndBrandCard',
   rnd_order_reco: 'nav.rndOrderReco',
   rnd_import_cover: 'nav.rndImportCover',
   rnd_sales_specifics: 'nav.rndSalesSpecifics',

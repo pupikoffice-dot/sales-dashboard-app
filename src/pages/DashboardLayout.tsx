@@ -628,6 +628,7 @@ const NAV_ICONS: Record<string, string> = {
   ai_assistant: '✎',
   rnd_client_card: '👥',
   rnd_item_card: '🏷',
+  rnd_brand_card: '🔖',
   exp_group: '🌐',
   exp_company: '🏢',
   exp_cards: '🗃',
