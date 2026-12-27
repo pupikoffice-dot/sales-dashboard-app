@@ -52,6 +52,38 @@ describe('expenses', () => {
     expect(r.pctOfRevenue).toBe(66)
   })
 
+  it('answers for one month or a range of months, against the same months last year', async () => {
+    const one = await ask({ company: 'pupik', year: 2026, from_month: 2, through_month: 2 })
+    expect(one.period).toEqual({ year: 2026, fromMonth: 2, throughMonth: 2 })
+    expect(one.total).toBe(150)
+    expect(one.previousTotal).toBe(100)
+    expect(one.revenue).toBe(1000)
+    expect(one.byMonth).toEqual([{ month: 2, amount: 150 }])
+    // cards and categories with nothing in that month are not listed
+    expect(one.cards.map((c: { card: string }) => c.card)).toEqual(['100'])
+    expect(one.categories.map((c: { category: string; amount: number }) => [c.category, c.amount])).toEqual([['Payroll & employee costs', 150]])
+
+    const vehicles = await ask({ company: 'group', year: 2026, from_month: 2, through_month: 2, category: 'vehicles' })
+    expect(vehicles.total).toBe(40)
+    expect(vehicles.previousTotal).toBe(0)
+  })
+
+  it('a start month after the last finished month reads that month, and a month with no file data is not zero', async () => {
+    const r = await ask({ company: 'pupik', year: 2026, from_month: 12 })
+    expect(r.period).toEqual({ year: 2026, fromMonth: 12, throughMonth: 12 })
+    expect(r.total).toBe(500)
+    const none = await ask({ company: 'mt', year: 2026, from_month: 10, through_month: 10 })
+    expect(none.noData).toBe(true)
+    expect(none.total).toBeUndefined()
+  })
+
+  it('names the comparison period and splits a group answer by company', async () => {
+    const r = await ask({ company: 'group', year: 2026, from_month: 2, through_month: 2 })
+    expect(r.previousPeriod).toEqual({ year: 2025, fromMonth: 2, throughMonth: 2 })
+    expect(r.byCompany).toEqual([{ company: 'pupik', amount: 150, previous: 100 }, { company: 'mt', amount: 40, previous: 0 }])
+    expect((await ask({ company: 'pupik', year: 2026, through_month: 2 })).byCompany).toBeUndefined()
+  })
+
   it('leaves intercompany out of the group total', async () => {
     const r = await ask({ company: 'group', year: 2026, through_month: 2 })
     expect(r.total).toBe(360)
