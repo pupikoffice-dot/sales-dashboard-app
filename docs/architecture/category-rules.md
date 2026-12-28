@@ -24,7 +24,7 @@ item answered with 91 is not asked about again. Rejecting a suggestion asks for 
 Only a company with a row in `item_category_settings`. Every other company runs the older category control unchanged.
 Switch on: `supabase/scripts/category_rules_enable_mt.sql` (switching off is described at its top).
 
-## Database (migrations `20261231100000` to `20261231150000`)
+## Database (migrations `20261231090000` to `20261231150000`)
 
 - Tables: `item_category_settings`, `item_category_exemptions`, `item_category_numbers` (number and name, only ever added
   to), `item_category_answers` (numbers uploaded from the inquiry file). Service role only.
