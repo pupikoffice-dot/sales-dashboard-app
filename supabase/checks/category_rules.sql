@@ -214,3 +214,138 @@ begin
   assert not exists (select 1 from cc_targets('mt') where bucket in ('update','proposal') and target_name is null), 'every target number has a name';
 end $$;
 rollback;
+
+-- ================================================================ section: rpcs
+begin;
+create temp table t_ids on commit drop as
+  select case when role::text in ('admin','super_admin') then 'admin' else 'plain' end as kind, min(id::text) as id
+  from public.user_profiles p
+  where role::text in ('admin','super_admin')
+     or not exists (select 1 from public.category_control_writers w where w.user_id = p.id)
+  group by 1;
+grant select on t_ids to authenticated;
+insert into public.item_category_settings (company, never_remove) values ('mt', '{שירות}') on conflict (company) do nothing;
+insert into public.item_category_numbers (company, code, name) values ('mt','9901','ZZT-TOYS'), ('mt','9902','ZZT-GAMES');
+create temp table v (sku text, cat text, qty numeric) on commit drop;
+insert into v values ('ZZT-G','',30), ('ZZT-S','',5), ('ZZT-O','',0), ('ZZT-C','ZZT-TOYS',30), ('ZZT-X','',30), ('ZZT-U','',30),
+  ('ZZT-E','',30), ('ZZT-B','',30), ('ZZT-L','ZZT-TOYS',0), ('ZZT-P','',30);
+insert into v select 'ZZT-M-' || g, '', 40 from generate_series(1, 50) g;
+insert into public.item_catalog (company, sku, tablet_cat, synced_at)
+  select 'mt', sku, cat, (select max(synced_at) from public.item_catalog where company='mt') from v;
+insert into public.inventory (company, sku, name, qty_on_hand, synced_at)
+  select 'mt', sku, sku || ' name', qty, (select max(synced_at) from public.inventory where company='mt') from v;
+insert into public.item_category_exemptions (company, report, match, value) values ('mt','add','item','zzt-e');
+insert into public.item_category_actions (company, sku, action, from_category, to_category) values ('mt','ZZT-L','CLEAR','ZZT-TOYS','');
+insert into public.item_category_actions (company, sku, action, from_category, to_category, status, source)
+  values ('mt','ZZT-P','RESTORE',null,'ZZT-GAMES','proposed','history');
+
+-- plain user: reads nothing, changes nothing
+do $$
+declare r jsonb;
+begin
+  assert (select count(*) = 2 from t_ids), 'need one admin and one plain user';
+  perform set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where kind='plain'), 'role','authenticated')::text, true);
+  set local role authenticated;
+  begin
+    perform public.category_rules_upload('mt', '[]'::jsonb);
+    raise assert_failure using message = 'plain user could upload';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.category_rules_add_keep('mt','remove','item','ZZT-L');
+    raise assert_failure using message = 'plain user could add an exemption';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.category_rules_add_keep('mt','presale','item','ZZT-L');
+    raise assert_failure using message = 'plain user could mark pre-sale';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.category_rules_decide('mt', array[1]::bigint[], 'approve');
+    raise assert_failure using message = 'plain user could decide';
+  exception when insufficient_privilege then null;
+  end;
+  r := public.get_category_rules();
+  assert r->>'canApprove' = 'false' and r->>'canWrite' = 'false', r::text;
+  reset role;
+  set local role anon;
+  begin
+    perform public.get_category_rules();
+    raise assert_failure using message = 'anon could read';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+end $$;
+
+-- admin
+do $$
+declare r jsonb; reasons text; n int; rows jsonb; v_id bigint;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where kind='admin'), 'role','authenticated')::text, true);
+
+  set local role authenticated;
+  r := public.category_rules_upload('mt', '[{"sku":"ZZT-U","code":"nope"},{"sku":"ZZT-O","code":"9901"},{"sku":"ZZT-C","code":"9901"},
+    {"sku":"ZZT-X","code":"9901"},{"sku":"zzt-x","code":"9902"},{"sku":" zzt-g ","code":" 9901 "},{"sku":"ZZT-S","code":"9901"},
+    {"sku":"ZZT-B","code":""},{"sku":"ZZT-E","code":"9901"}]'::jsonb);
+  reset role;
+  assert (r->>'accepted')::int = 1 and (r->>'savedForLater')::int = 1, r::text;
+  select string_agg((x->>'sku') || ':' || (x->>'reason'), ',' order by x->>'sku', x->>'reason') into reasons from jsonb_array_elements(r->'rejected') x;
+  assert lower(reasons) = 'zzt-c:has_category,zzt-e:exempt,zzt-o:not_in_stock,zzt-u:unknown_number,zzt-x:conflict,zzt-x:conflict', reasons;
+  assert exists (select 1 from item_category_actions where company='mt' and sku='ZZT-G' and status='pending' and origin='decision'
+                 and source='answer' and to_category='ZZT-TOYS' and to_code='9901'), 'accepted row queued';
+  assert exists (select 1 from item_category_answers where company='mt' and sku='ZZT-S' and retired_at is null), 'answer saved for later';
+  assert not exists (select 1 from item_category_actions where company='mt' and sku='ZZT-S'), 'nothing queued under the limit';
+
+  select jsonb_agg(jsonb_build_object('sku', sku, 'code', '9902')) into rows from v where sku like 'ZZT-M-%';
+  set local role authenticated;
+  r := public.category_rules_upload('mt', rows);
+  reset role;
+  assert (r->>'accepted')::int = 50, 'uploads are outside the safety limit: ' || r::text;
+
+  select id into v_id from item_category_actions where company='mt' and sku='ZZT-P' and status='proposed';
+  set local role authenticated;
+  r := public.category_rules_decide('mt', array[v_id, -1]::bigint[], 'approve');
+  reset role;
+  assert (r->>'done')::int = 1 and (r->>'skipped')::int = 1, r::text;
+  assert exists (select 1 from item_category_actions where id=v_id and status='pending' and origin='decision' and decided_by is not null), 'approved';
+
+  select count(*) into n from item_category_actions where company='mt';
+  set local role authenticated;
+  r := public.category_rules_add_keep('mt','remove','item','zzt-l','stays');
+  begin
+    perform public.category_rules_add_keep('mt','presale','item','ZZT-G');
+    raise assert_failure using message = 'pre-sale on an item with stock';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.category_rules_add_keep('mt','presale','prefix','ZZT');
+    raise assert_failure using message = 'pre-sale by prefix';
+  exception when invalid_parameter_value then null;
+  end;
+  perform public.category_rules_add_keep('mt','presale','item','zzt-o');
+  r := public.get_category_rules();
+  reset role;
+  assert exists (select 1 from item_category_actions where company='mt' and sku='ZZT-L' and status='cancelled'), 'removal cancelled';
+  assert (select count(*) from item_category_actions where company='mt') = n, 'keep queues nothing';
+  assert r->'rulesCompanies' = '["mt"]'::jsonb and r->>'canApprove' = 'true', r->>'rulesCompanies';
+  assert exists (select 1 from jsonb_array_elements(r->'update') x where x->>'sku'='ZZT-G' and x->>'code'='9901' and x->>'category'='ZZT-TOYS' and x->>'name'='ZZT-G name' and (x->>'wms')::numeric=30), 'update row';
+  assert exists (select 1 from jsonb_array_elements(r->'numbers') x where x->>'code'='9901' and x->>'name'='ZZT-TOYS'), 'numbers';
+  assert exists (select 1 from jsonb_array_elements(r->'keeps') x where x->>'table'='exemption' and x->>'kind'='remove' and x->>'value'='zzt-l' and x->>'note'='stays'), 'exemption listed';
+  assert exists (select 1 from jsonb_array_elements(r->'keeps') x where x->>'table'='mark' and x->>'kind'='presale' and x->>'value'='ZZT-O'), 'pre-sale listed with the real item number';
+  assert not exists (select 1 from jsonb_array_elements(r->'inquiry') x where x->>'sku' in ('ZZT-G','ZZT-S')), 'answered items leave the inquiry';
+  assert exists (select 1 from jsonb_array_elements(r->'inquiry') x where x->>'sku'='ZZT-U'), 'unanswered item is in the inquiry';
+
+  select (x->>'id')::bigint into v_id from jsonb_array_elements(r->'keeps') x where x->>'value'='zzt-l';
+  set local role authenticated;
+  r := public.category_rules_remove_keep('mt','exemption', v_id);
+  reset role;
+  assert (r->>'done')::int = 1, r::text;
+  assert exists (select 1 from item_category_exemptions where id=v_id and removed_at is not null and removed_by is not null), 'soft removed';
+  select id into v_id from item_category_marks where company='mt' and sku='ZZT-O' and cleared_at is null;
+  set local role authenticated;
+  r := public.category_rules_remove_keep('mt','mark', v_id);
+  reset role;
+  assert (r->>'done')::int = 1, r::text;
+end $$;
+rollback;
