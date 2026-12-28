@@ -19,7 +19,8 @@ import { usePreview } from '../../context/PreviewContext'
 import { SalesReportStickySetup } from './SalesReportStickySetup'
 import { TableWithExport } from './TableWithExport'
 import { CategoryControlPanel, useCategoryControl } from './CategoryControlPanel'
-import { controlCounts } from '../../lib/categoryControl'
+import { buttonCounts } from '../../lib/categoryRules'
+import { useCategoryRules } from './categoryRules/useCategoryRules'
 import type { LogicalCompany } from '../../types/dashboard'
 
 interface ItemsIndexViewProps {
@@ -45,7 +46,8 @@ function ItemsIndexContent({ initialCompany }: ItemsIndexViewProps) {
   const [company, setCompany] = useState<LogicalCompany | 'all'>(initialCompany && !HIDDEN_COMPANIES.includes(initialCompany) ? initialCompany : 'all')
   const [mode, setMode] = useState<'index' | 'nocat' | 'control'>('index')
   const cc = useCategoryControl()
-  const ccCounts = cc.data ? controlCounts(cc.data, company) : null
+  const ccRules = useCategoryRules()
+  const ccCounts = cc.data ? buttonCounts(cc.data, ccRules.data, company) : null
 
   // In stock but no category (REP103 column I). Reloaded every 10 min: the 103 export now runs twice a day.
   const nocatRaw = useQuery({ queryKey: ['uncategorized-stock'], queryFn: fetchUncategorizedStock, staleTime: 10 * 60 * 1000 })
@@ -72,7 +74,12 @@ function ItemsIndexContent({ initialCompany }: ItemsIndexViewProps) {
   )
 
   if (mode === 'control') {
-    const cos = [...new Set([...(cc.data?.toDecide ?? []), ...(cc.data?.restore ?? []), ...(cc.data?.pending ?? [])].map(r => r.co))].sort()
+    const cos = [
+      ...new Set([
+        ...[...(cc.data?.toDecide ?? []), ...(cc.data?.restore ?? []), ...(cc.data?.pending ?? [])].map(r => r.co),
+        ...(ccRules.data?.rulesCompanies ?? []),
+      ]),
+    ].sort()
     return (
       <div>
         <div className="sbar">

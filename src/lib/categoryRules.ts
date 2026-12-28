@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { formatCcDate, type CategoryControlData } from './categoryControl'
 
 /**
  * Category rules (monkeytime): update, inquiry and remove lists for companies that have a rules row.
@@ -236,4 +237,42 @@ export function parseInquiryUpload(aoa: unknown[][]): ParsedUpload {
     else blank++
   }
   return { rows, blank, error: null }
+}
+
+// ---------------------------------------------------------------- screen helpers
+
+/** The old tabs never show a company that has rules: its lists live in the rules screen. */
+export function withoutCompanies(d: CategoryControlData, companies: readonly string[]): CategoryControlData {
+  if (!companies.length) return d
+  const out = new Set(companies)
+  const keep = <T extends { co: string }>(rows: T[]) => rows.filter(r => !out.has(r.co))
+  return {
+    ...d,
+    toDecide: keep(d.toDecide),
+    restore: keep(d.restore),
+    pending: keep(d.pending),
+    history: keep(d.history),
+    presale: keep(d.presale),
+    exempt: keep(d.exempt),
+    held: keep(d.held),
+  }
+}
+
+/** Numbers on the Items index button: waiting for a person, waiting for the ERP, and held batches. */
+export function buttonCounts(old: CategoryControlData, rules: CategoryRules | undefined, company: string): { toDecide: number; restore: number; held: number } {
+  const count = <T extends { co: string }>(rows: T[]) => rows.filter(r => company === 'all' || r.co === company).length
+  const rest = withoutCompanies(old, rules?.rulesCompanies ?? [])
+  return {
+    toDecide: count(rest.toDecide) + count(rules?.proposals ?? []),
+    restore: count(rest.restore) + count(rules?.update ?? []),
+    held: count(old.held),
+  }
+}
+
+/** 'DD/MM/YYYY HH:MM' in local time; empty when unknown. */
+export function formatStockTime(iso: string | null): string {
+  const day = formatCcDate(iso)
+  if (!day) return ''
+  const d = new Date(iso as string)
+  return `${day} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }

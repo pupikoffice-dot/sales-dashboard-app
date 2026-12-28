@@ -200,3 +200,11 @@ export function downloadSplitCashQtyTable(
   )
   return true
 }
+
+/** Rows (arrays of cells) of one sheet of an uploaded workbook; the first sheet when the named one is absent. */
+export async function readWorkbookRows(file: File, sheetName: string): Promise<unknown[][]> {
+  const XLSX = await loadXlsx()
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' })
+  const ws = wb.Sheets[sheetName] ?? wb.Sheets[wb.SheetNames[0] ?? '']
+  return ws ? XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' }) : []
+}

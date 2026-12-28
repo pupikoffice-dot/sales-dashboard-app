@@ -4,10 +4,14 @@ import {
   INQUIRY_HEADERS,
   NUMBERS_HEADERS,
   buildInquirySheets,
+  buttonCounts,
+  formatStockTime,
+  withoutCompanies,
   maskCategoryRulesForPreview,
   parseCategoryRules,
   parseInquiryUpload,
 } from './categoryRules'
+import { parseCategoryControl } from './categoryControl'
 
 const payload = {
   rulesCompanies: ['mt'],
@@ -86,5 +90,38 @@ describe('buildInquirySheets', () => {
   it('uses the headers the spec names', () => {
     expect([...INQUIRY_HEADERS]).toEqual(['Item number', 'Item name', 'Stock', 'Old category', 'Category number'])
     expect([...NUMBERS_HEADERS]).toEqual(['Category number', 'Category name'])
+  })
+})
+
+describe('old category control beside the rules', () => {
+  const old = parseCategoryControl({
+    canWrite: true,
+    toDecide: [{ co: 'pupik', sku: 'A' }],
+    restore: [{ id: 1, co: 'pupik', sku: 'B' }, { id: 2, co: 'mt', sku: 'C' }],
+    pending: [{ id: 2, co: 'mt', sku: 'C' }],
+    history: [{ id: 3, co: 'mt', sku: 'D' }],
+    held: [{ id: 4, co: 'mt' }],
+  })
+  it('leaves rules companies out and keeps the rest', () => {
+    const d = withoutCompanies(old, ['mt'])
+    expect(d.restore.map(r => r.co)).toEqual(['pupik'])
+    expect([d.pending.length, d.history.length, d.held.length, d.toDecide.length]).toEqual([0, 0, 0, 1])
+    expect(d.canWrite).toBe(true)
+    expect(withoutCompanies(old, [])).toBe(old)
+  })
+  it('counts suggestions and updates of rules companies on the button', () => {
+    const rules = parseCategoryRules(payload)
+    expect(buttonCounts(old, rules, 'all')).toEqual({ toDecide: 2, restore: 2, held: 1 })
+    expect(buttonCounts(old, rules, 'mt')).toEqual({ toDecide: 1, restore: 1, held: 1 })
+    expect(buttonCounts(old, rules, 'pupik')).toEqual({ toDecide: 1, restore: 1, held: 0 })
+    expect(buttonCounts(old, undefined, 'all')).toEqual({ toDecide: 1, restore: 2, held: 1 })
+  })
+})
+
+describe('formatStockTime', () => {
+  it('shows local date and time, empty when unknown', () => {
+    expect(formatStockTime(new Date(2026, 11, 28, 9, 5).toISOString())).toBe('28/12/2026 09:05')
+    expect(formatStockTime(null)).toBe('')
+    expect(formatStockTime('nonsense')).toBe('')
   })
 })

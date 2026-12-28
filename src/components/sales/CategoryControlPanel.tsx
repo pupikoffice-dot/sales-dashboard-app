@@ -41,6 +41,10 @@ import {
   type CcToDecide,
 } from '../../lib/categoryControl'
 import { DateField } from '../DateField'
+import { CategoryHistoryTable } from './CategoryHistoryTable'
+import { CategoryRulesPanel } from './categoryRules/CategoryRulesPanel'
+import { CATEGORY_RULES_QUERY_KEY, useCategoryRules } from './categoryRules/useCategoryRules'
+import { withoutCompanies } from '../../lib/categoryRules'
 
 const companyLabel = (c: string) => rawCompanyLabel(c as LogicalCompany)
 
@@ -77,11 +81,17 @@ export function CategoryControlPanel({ company, searchQuery }: Props) {
   const [section, setSection] = useState<Section>('decide')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [msg, setMsg] = useState<string | null>(null)
-  const data = q.data
+  const rules = useCategoryRules()
+  const rulesCos = useMemo(() => rules.data?.rulesCompanies ?? [], [rules.data])
+  // companies with rules have their own screen; the tabs below never list them
+  const data = useMemo(() => (q.data ? withoutCompanies(q.data, rulesCos) : q.data), [q.data, rulesCos])
   // A previewed user never gets write buttons here (the data was fetched with the admin's own session).
   const canWrite = !!data?.canWrite && !(isPreviewing && !effectiveIsSuperAdmin)
 
-  const refresh = () => qc.invalidateQueries({ queryKey: CATEGORY_CONTROL_QUERY_KEY })
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: CATEGORY_CONTROL_QUERY_KEY })
+    void qc.invalidateQueries({ queryKey: CATEGORY_RULES_QUERY_KEY })
+  }
   const run = useMutation({
     mutationFn: async (job: () => Promise<string>) => job(),
     onSuccess: m => {
@@ -138,7 +148,7 @@ export function CategoryControlPanel({ company, searchQuery }: Props) {
     })
   }
 
-  if (q.isLoading) {
+  if (q.isLoading || rules.isLoading) {
     return (
       <div className="welcome">
         <div className="spin-wrap">
@@ -150,6 +160,20 @@ export function CategoryControlPanel({ company, searchQuery }: Props) {
   if (q.error) return <div className="err">{t('cc.loadError', { msg: (q.error as Error).message })}</div>
   if (!data) return null
 
+  if (rules.data && rulesCos.includes(company)) {
+    return (
+      <CategoryRulesPanel
+        key={company}
+        company={company}
+        searchQuery={searchQuery}
+        data={isPreviewing ? { ...rules.data, canWrite: false, canApprove: false } : rules.data}
+        history={q.data?.history ?? []}
+        held={q.data?.held ?? []}
+        onChanged={refresh}
+      />
+    )
+  }
+
   const tabs: [Section, string, number][] = [
     ['decide', t('cc.tab.decide'), counts.toDecide],
     ['restore', t('cc.tab.restore'), counts.restore],
@@ -160,6 +184,9 @@ export function CategoryControlPanel({ company, searchQuery }: Props) {
   return (
     <div>
       <p style={{ margin: '10px 0', opacity: 0.8, maxWidth: 900 }}>{t('cc.intro')}</p>
+      {company === 'all' && rulesCos.length > 0 && (
+        <p style={{ margin: '6px 0', fontWeight: 600 }}>{t('ccr.allHidden', { co: rulesCos.map(companyLabel).join(', ') })}</p>
+      )}
 
       {held.map(h => (
         <div key={h.id} className="err" role="alert" style={{ margin: '8px 0' }}>
@@ -559,12 +586,6 @@ function PendingSection(p: {
     null,
     ['co', 'sku', 'name', 'action', 'from', 'to', 'by'],
   )
-  const hist = useSortedRows<CcHistory>(
-    p.history,
-    { co: r => companyLabel(r.co), sku: r => r.sku, name: r => r.name, action: r => r.action, status: r => r.status, at: r => r.at, error: r => r.error },
-    null,
-    ['co', 'sku', 'name', 'action', 'status', 'error'],
-  )
   const actionLabel = (a: string) => (a === 'CLEAR' ? t('cc.action.clear') : t('cc.action.restore'))
   return (
     <div>
@@ -613,38 +634,7 @@ function PendingSection(p: {
       )}
 
       <h3 style={{ margin: '18px 0 6px' }}>{t('cc.history.title', { n: fmt0(p.history.length) })}</h3>
-      {!p.history.length ? (
-        <Empty text={t('cc.history.empty')} />
-      ) : (
-        <div className="tw tw-sticky" style={wrapStyle}>
-          <table>
-            <thead>
-              <tr>
-                <SortTh label={t('cc.col.company')} k="co" left sort={hist.sort} onSort={hist.onSort} />
-                <SortTh label="SKU" k="sku" left sort={hist.sort} onSort={hist.onSort} />
-                <SortTh label={t('cc.col.name')} k="name" left sort={hist.sort} onSort={hist.onSort} />
-                <SortTh label={t('cc.col.action')} k="action" left sort={hist.sort} onSort={hist.onSort} />
-                <SortTh label={t('cc.col.status')} k="status" left sort={hist.sort} onSort={hist.onSort} />
-                <SortTh label={t('cc.col.date')} k="at" sort={hist.sort} onSort={hist.onSort} />
-                <SortTh label={t('cc.col.reason')} k="error" left sort={hist.sort} onSort={hist.onSort} />
-              </tr>
-            </thead>
-            <tbody>
-              {hist.sorted.map(r => (
-                <tr key={r.id}>
-                  <td>{companyLabel(r.co)}</td>
-                  <td>{r.sku}</td>
-                  <td title={r.name}>{r.name}</td>
-                  <td>{actionLabel(r.action)}</td>
-                  <td>{t(r.status === 'done' ? 'cc.status.done' : r.status === 'failed' ? 'cc.status.failed' : 'cc.status.cancelled')}</td>
-                  <td data-sv={r.at ?? ''}>{formatCcDate(r.at) || '—'}</td>
-                  <td>{r.error ?? ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <CategoryHistoryTable rows={p.history} />
     </div>
   )
 }
