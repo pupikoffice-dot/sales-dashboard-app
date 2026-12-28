@@ -58,7 +58,7 @@ export interface CcHistory {
   action: 'CLEAR' | 'RESTORE'
   from: string | null
   to: string
-  status: 'done' | 'failed' | 'cancelled'
+  status: 'done' | 'failed' | 'cancelled' | 'rejected'
   error: string | null
   attempts: number
   origin: string
@@ -81,6 +81,8 @@ export interface CcHeld {
   co: string
   newFlags: number
   newRestores: number
+  /** Removals waiting in a held batch (rules companies only; 0 elsewhere). */
+  newRemovals: number
   threshold: number
   catalogItems: number
   status: 'held' | 'approved'
@@ -180,7 +182,7 @@ export function parseCategoryControl(data: unknown): CategoryControlData {
       action: x.action === 'RESTORE' ? 'RESTORE' : 'CLEAR',
       from: sn(x.from),
       to: s(x.to),
-      status: x.status === 'failed' ? 'failed' : x.status === 'cancelled' ? 'cancelled' : 'done',
+      status: x.status === 'failed' || x.status === 'cancelled' || x.status === 'rejected' ? x.status : 'done',
       error: sn(x.error),
       attempts: n(x.attempts),
       origin: s(x.origin),
@@ -194,6 +196,7 @@ export function parseCategoryControl(data: unknown): CategoryControlData {
       co: s(x.co),
       newFlags: n(x.newFlags),
       newRestores: n(x.newRestores),
+      newRemovals: n(x.newRemovals),
       threshold: n(x.threshold),
       catalogItems: n(x.catalogItems),
       status: x.status === 'approved' ? 'approved' : 'held',

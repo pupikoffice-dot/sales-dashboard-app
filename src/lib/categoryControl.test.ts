@@ -203,3 +203,12 @@ describe('chunk', () => {
     expect(chunk([1], 0)).toEqual([[1]])
   })
 })
+
+describe('category rules additions', () => {
+  it('keeps the rejected status and the removal count of a held batch', () => {
+    const d = parseCategoryControl({ history: [{ id: 9, action: 'RESTORE', status: 'rejected' }], held: [{ id: 1, co: 'mt', newRemovals: '28' }] })
+    expect(d.history[0].status).toBe('rejected')
+    expect(d.held[0].newRemovals).toBe(28)
+    expect(parseCategoryControl(payload).held[0].newRemovals).toBe(0)
+  })
+})
