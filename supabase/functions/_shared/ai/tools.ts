@@ -161,7 +161,7 @@ export const AI_TOOLS: ToolDef[] = [
   },
   {
     name: 'stock_history',
-    description: 'PAST stock quantities (pieces only, no values) of one item (sku), one brand, or the whole company: start and end of a period, the points between, what changed most, and for one item the periods it was out of stock. For stock on one date give from and to the same date. Dates YYYY-MM-DD; without them the last 90 days. Always state the dates returned (the nearest recorded day is used) and say when figures are estimated (calculated from stock movements, not counted). Reliable history exists for Monkeytime only at present; pass on the reason the answer gives for other companies.',
+    description: 'PAST stock quantities (pieces only, no values) of one item (sku), one brand, or the whole company: start and end of a period, the points between, what changed most, and for one item the periods it was out of stock. For stock on one date give from and to the same date. Dates YYYY-MM-DD; without them the last 90 days. Always state the dates returned (the nearest recorded day is used) and say when figures are estimated (calculated from stock movements, not counted). Some days were not counted and are calculated from orders and stock movements.',
     parameters: obj({
       company, from: { type: 'string' }, to: { type: 'string' },
       sku: { type: 'string', description: 'Exact sku (find_items if unsure)' },
