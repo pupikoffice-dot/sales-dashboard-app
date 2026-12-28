@@ -1,4 +1,4 @@
--- Switch the category rules ON for Monkeytime. Run once, by hand, after migrations 20261231100000-140000.
+-- Switch the category rules ON for Monkeytime. Run once, by hand, after migrations 20261231100000-150000.
 -- Exemptions go in first, so no run can ever see the settings without them.
 -- (Category_exemptions.xlsx held no single-item rows for mt on 2026-12-28, only these prefixes.)
 --

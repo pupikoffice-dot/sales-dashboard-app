@@ -371,3 +371,92 @@ begin
   assert has_function_privilege('service_role', 'public.data_health_category_inquiry()', 'execute'), 'service role runs it';
 end $$;
 rollback;
+
+-- ================================================================ section: review (findings of the branch review)
+begin;
+create temp table t_ids on commit drop as
+  select min(id::text) as id from public.user_profiles where role::text in ('admin','super_admin');
+grant select on t_ids to authenticated;
+delete from public.inventory where company = 'gold';
+delete from public.item_catalog where company = 'gold';
+delete from public.item_category_numbers where company = 'gold';
+delete from public.item_category_codes where company = 'gold';
+insert into public.item_category_settings (company, low_stock_limit, low_stock_code) values ('gold', 20, '91');
+insert into public.item_category_settings (company) values ('mt') on conflict (company) do nothing;
+insert into public.item_category_codes (company, level, code, description) values ('gold',7,'91','ZZT-BLOCKED'), ('gold',7,'5','ZZT-TOYS');
+
+-- 1) an exemption prefix typed with a hyphen
+do $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids), 'role','authenticated')::text, true);
+  set local role authenticated;
+  perform public.category_rules_add_keep('mt','add','prefix',' zzt- ');
+  begin
+    perform public.category_rules_add_keep('mt','add','prefix','ZZT-7');
+    raise assert_failure using message = 'prefix with a hyphen inside was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.category_rules_add_keep('mt','add','prefix','-');
+    raise assert_failure using message = 'empty prefix was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  reset role;
+  assert public.cc_is_exempt('mt','ZZT-1','add'), 'ZZT- exempts ZZT-1';
+  assert exists (select 1 from public.item_category_exemptions where company='mt' and value='zzt' and removed_at is null), 'stored without the hyphen';
+end $$;
+
+-- 2) answering the low-stock number never returns to the inquiry
+insert into public.item_catalog (company, sku, tablet_cat, synced_at) values
+  ('gold','ZZT-ON91','ZZT-BLOCKED',now()), ('gold','ZZT-NONE','',now());
+insert into public.item_catalog (company, sku, tablet_cat, synced_at) select 'gold', 'ZZT-Z-' || g, 'ZZT-TOYS', now() from generate_series(1,400) g;
+insert into public.inventory (company, sku, qty_on_hand, synced_at) values ('gold','ZZT-ON91',30,now()), ('gold','ZZT-NONE',30,now());
+insert into public.inventory (company, sku, qty_on_hand, synced_at) select 'gold', 'ZZT-Z-' || g, 100, now() from generate_series(1,400) g;
+insert into public.item_category_answers (company, sku, code, name) values ('gold','ZZT-ON91','91','ZZT-BLOCKED'), ('gold','ZZT-NONE','91','ZZT-BLOCKED');
+do $$
+begin
+  perform public.category_control_apply_rules('gold');
+  update public.item_catalog set tablet_cat = 'ZZT-BLOCKED', synced_at = now() where company='gold' and sku='ZZT-NONE';  -- typed into the ERP
+  perform public.category_control_apply_rules('gold');
+  perform public.category_control_apply_rules('gold');
+  assert not exists (select 1 from public.cc_targets('gold') where sku in ('ZZT-ON91','ZZT-NONE')), 'an answered 91 is asked again';
+  assert (select count(*) from public.item_category_answers where company='gold' and sku in ('ZZT-ON91','ZZT-NONE') and retired_at is null) = 2, 'answers kept';
+end $$;
+
+-- 4) renaming the low-stock category keeps what was remembered; a move to a brand-new category is still recorded.
+--    Order as the sync does it: names in the catalogue first, then the number list, then the numbers on the items.
+insert into public.item_catalog (company, sku, tablet_cat, synced_at) values ('gold','ZZT-REN','ZZT-TOYS',now()), ('gold','ZZT-MOV','ZZT-TOYS',now());
+select public.set_item_catalog_codes('gold', '[{"sku":"ZZT-REN","code":"5"},{"sku":"ZZT-MOV","code":"5"}]');
+update public.item_catalog set tablet_cat = 'ZZT-BLOCKED', synced_at = now() where company='gold' and sku in ('ZZT-REN','ZZT-MOV');
+select public.set_item_catalog_codes('gold', '[{"sku":"ZZT-REN","code":"91"},{"sku":"ZZT-MOV","code":"91"}]');
+do $$
+declare k text; c text;
+begin
+  select keep_category, keep_code into k, c from public.item_category_last where company='gold' and sku='ZZT-REN';
+  assert k = 'ZZT-TOYS' and c = '5', 'before the rename: ' || coalesce(k,'-') || '/' || coalesce(c,'-');
+
+  -- rename of 91, twice through the catalogue before the number list knows the new name
+  update public.item_catalog set tablet_cat = 'ZZT-BLOCKED2', synced_at = now() where company='gold' and sku='ZZT-REN';
+  update public.item_catalog set tablet_cat = 'ZZT-BLOCKED2', synced_at = now() where company='gold' and sku='ZZT-REN';
+  update public.item_category_codes set description = 'ZZT-BLOCKED2', updated_at = now() where company='gold' and code='91';
+  perform public.set_item_catalog_codes('gold', '[{"sku":"ZZT-REN","code":"91"}]');
+  update public.item_catalog set synced_at = now() where company='gold' and sku='ZZT-REN';
+  select keep_category, keep_code into k, c from public.item_category_last where company='gold' and sku='ZZT-REN';
+  assert k = 'ZZT-TOYS' and c = '5', 'rename of 91 overwrote the kept category: ' || coalesce(k,'-') || '/' || coalesce(c,'-');
+
+  -- 91 to a category nobody had before
+  update public.item_catalog set tablet_cat = 'ZZT-NEW', synced_at = now() where company='gold' and sku='ZZT-MOV';
+  insert into public.item_category_codes (company, level, code, description) values ('gold',7,'7','ZZT-NEW');
+  perform public.set_item_catalog_codes('gold', '[{"sku":"ZZT-MOV","code":"7"}]');
+  select keep_category, keep_code into k, c from public.item_category_last where company='gold' and sku='ZZT-MOV';
+  assert k = 'ZZT-NEW' and c = '7', 'new category not recorded: ' || coalesce(k,'-') || '/' || coalesce(c,'-');
+end $$;
+
+-- a company with no number list at all records as before
+delete from public.item_category_numbers where company = 'gold';
+update public.item_catalog set tablet_cat = 'ZZT-UNNUMBERED', synced_at = now() where company='gold' and sku='ZZT-MOV';
+do $$
+begin
+  assert (select keep_category from public.item_category_last where company='gold' and sku='ZZT-MOV') = 'ZZT-UNNUMBERED', 'no number list';
+end $$;
+rollback;

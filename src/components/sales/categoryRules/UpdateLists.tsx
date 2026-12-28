@@ -39,11 +39,14 @@ export function UpdateLists(p: { company: string; rows: RulesRow[]; proposals: R
   const sugg = useRows(p.proposals)
   const source = (s: string | null) => (s && s in SOURCE_KEY ? t(SOURCE_KEY[s as keyof typeof SOURCE_KEY]) : '')
 
-  const decide = (r: RulesRow, decision: 'approve' | 'reject') =>
+  const decide = (r: RulesRow, decision: 'approve' | 'reject') => {
+    // a "no" has no undo and leaves the item on the low-stock category, on no list
+    if (decision === 'reject' && !window.confirm(t('ccr.confirm.reject', { sku: r.sku }))) return
     p.run(async () => {
       const x = await decideProposals(p.company, [r.id], decision)
       return t('ccr.decided', { done: String(x.done), skipped: String(x.skipped) })
     })
+  }
 
   const download = () => {
     const head: WorkbookCell[] = [t('ccr.col.item'), t('cc.col.name'), t('ccr.col.stock'), t('ccr.col.code'), t('ccr.col.category'), t('ccr.col.source')]

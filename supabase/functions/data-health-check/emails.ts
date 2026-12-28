@@ -213,15 +213,16 @@ ${n > preview.length ? `<tr><td colspan="3" style="padding:6px 10px;border-top:1
  * The per-company mails that follow the daily summary. A company with category rules gets its inquiry file (only when
  * something waits); every other company gets the no-category list. `inquiry` is null when the database has no rules.
  */
-export function companyMails(uncategorized: UncategorizedRow[], inquiry: CategoryInquiry | null, isoDate: string, url: string): Email[] {
+export function companyMails(uncategorized: UncategorizedRow[], inquiry: CategoryInquiry | null, isoDate: string,
+  urls: { health: string; items: string }): Email[] {
   const rules = new Set(inquiry?.companies ?? [])
   const companies = [...new Set([...uncategorized.map(r => r.company), ...rules])].sort()
   const mails: Email[] = []
   for (const co of companies) {
     if (inquiry && rules.has(co)) {
       const rows = inquiry.rows.filter(r => r.company === co)
-      if (rows.length) mails.push(inquiryEmail(co, rows, inquiry.numbers.filter(x => x.company === co), isoDate, url))
-    } else mails.push(uncategorizedEmail(co, uncategorized.filter(r => r.company === co), isoDate, url))
+      if (rows.length) mails.push(inquiryEmail(co, rows, inquiry.numbers.filter(x => x.company === co), isoDate, urls.items))
+    } else mails.push(uncategorizedEmail(co, uncategorized.filter(r => r.company === co), isoDate, urls.health))
   }
   return mails
 }

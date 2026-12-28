@@ -156,7 +156,8 @@ Deno.serve(async () => {
       const uncRows = unc.error ? [] : ((unc.data ?? []) as UncategorizedRow[])
       const inq = await sb.rpc('data_health_category_inquiry')
       if (inq.error) log.push(`category inquiry unavailable: ${inq.error.message}`)
-      for (const mail of companyMails(uncRows, inq.error ? null : (inq.data as CategoryInquiry), local.date, PAGE_URL.replace('/admin/data-health', '/items')))
+      for (const mail of companyMails(uncRows, inq.error ? null : (inq.data as CategoryInquiry), local.date,
+        { health: PAGE_URL, items: PAGE_URL.replace('/admin/data-health', '/items') }))
         await send(mail)
     }
     await sb.from('source_file_observations').delete().lt('observed_at', new Date(now.getTime() - 365 * 86_400_000).toISOString())

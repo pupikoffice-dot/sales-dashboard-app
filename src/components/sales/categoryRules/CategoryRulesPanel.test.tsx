@@ -104,6 +104,24 @@ describe('CategoryRulesPanel', () => {
     expect(api.decideProposals).toHaveBeenCalledWith('mt', [2], 'approve')
   })
 
+  it('rejects a suggestion only after a confirmation', async () => {
+    mount()
+    const ask = vi.fn(() => false)
+    window.confirm = ask
+    await click(buttons('Reject')[0])
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('PRO-1'))
+    expect(api.decideProposals).not.toHaveBeenCalled()
+    window.confirm = () => true
+    await click(buttons('Reject')[0])
+    expect(api.decideProposals).toHaveBeenCalledWith('mt', [2], 'reject')
+  })
+
+  it('says that a prefix is the text before the first hyphen', async () => {
+    mount()
+    await openTab('Exemptions')
+    expect(host.querySelector('form')!.textContent).toContain('Text before the first hyphen')
+  })
+
   it('shows no change buttons to a viewer', async () => {
     mount({ ...sample, canWrite: false, canApprove: false })
     expect(buttons('Approve')).toHaveLength(0)

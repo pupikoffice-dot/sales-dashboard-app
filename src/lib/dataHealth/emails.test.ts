@@ -87,6 +87,7 @@ describe('emails', () => {
 })
 
 describe('category rules mails', () => {
+  const urls = { health: 'https://example.app/admin/data-health', items: 'https://example.app/items' }
   const rows = [{ company: 'mt', sku: 'A<1', name: 'Alpha', qty: 25, old: null }, { company: 'mt', sku: 'A-2', name: 'Beta', qty: 40, old: 'OLD' }]
   const numbers = [{ company: 'mt', code: '5', name: 'TOYS' }]
 
@@ -107,22 +108,25 @@ describe('category rules mails', () => {
 
   it('rules companies get the inquiry mail instead of the no-category list, others are unchanged', () => {
     const unc = [{ company: 'mt', sku: 'U-1', name: 'x', qty: 1 }, { company: 'pupik', sku: 'P-1', name: 'y', qty: 2 }]
-    const mails = companyMails(unc, { companies: ['mt'], rows, numbers }, '2026-12-28', url)
+    const mails = companyMails(unc, { companies: ['mt'], rows, numbers }, '2026-12-28', urls)
+    expect(mails[0]).toEqual(inquiryEmail('mt', rows, numbers, '2026-12-28', urls.items))
+    // a company without rules gets exactly the mail it got before, link included
+    expect(mails[1]).toEqual(uncategorizedEmail('pupik', [unc[1]], '2026-12-28', urls.health))
     expect(mails.map(m => m.table?.filename)).toEqual(['needs_category_mt_2026-12-28.xlsx', 'in_stock_no_category_pupik_2026-12-28.xlsx'])
   })
 
   it('a rules company with waiting items only on a category (not in the no-category list) still gets its mail', () => {
-    expect(companyMails([], { companies: ['mt'], rows, numbers }, '2026-12-28', url)).toHaveLength(1)
+    expect(companyMails([], { companies: ['mt'], rows, numbers }, '2026-12-28', urls)).toHaveLength(1)
   })
 
   it('a rules company with nothing waiting gets no mail', () => {
     const unc = [{ company: 'mt', sku: 'U-1', name: 'x', qty: 1 }]
-    expect(companyMails(unc, { companies: ['mt'], rows: [], numbers }, '2026-12-28', url)).toEqual([])
+    expect(companyMails(unc, { companies: ['mt'], rows: [], numbers }, '2026-12-28', urls)).toEqual([])
   })
 
   it('without the rules function the old mails go out unchanged', () => {
     const unc = [{ company: 'mt', sku: 'U-1', name: 'x', qty: 1 }]
-    expect(companyMails(unc, null, '2026-12-28', url)).toEqual([uncategorizedEmail('mt', unc, '2026-12-28', url)])
+    expect(companyMails(unc, null, '2026-12-28', urls)).toEqual([uncategorizedEmail('mt', unc, '2026-12-28', urls.health)])
   })
 
   it('held mail counts removals as well', () => {
