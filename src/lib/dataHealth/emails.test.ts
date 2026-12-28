@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { alertEmail, categoryHeldEmail, resolvedEmail, summaryEmail, uncategorizedEmail, durationText } from '../../../supabase/functions/data-health-check/emails.ts'
+import { alertEmail, categoryHeldEmail, resolvedEmail, summaryEmail, uncategorizedEmail, durationText, inquiryEmail, companyMails } from '../../../supabase/functions/data-health-check/emails.ts'
+import { INQUIRY_HEADERS, INQUIRY_SHEET, NUMBERS_HEADERS, NUMBERS_SHEET } from '../categoryRules'
 
 const s = { check_key: '855PUP.xls', file_name: '855PUP.xls', file_group: 'manual_sales', company: 'pupik', status: 'red' as const, reason: '855PUP.xls is 9 days old (limit 7 days)', modified_at: null, age_hours: 216, rows_loaded: null }
 const rule = { fix_hint: 'Run REP855&854ALL.BAT', impact: 'returns MTD' }
@@ -82,5 +83,52 @@ describe('emails', () => {
     expect(sum.text).toContain('Category control: 3 to decide, 4 restore pending, 1 held batch.')
     expect(sum.html).toContain('3 to decide')
     expect(summaryEmail({ statuses: [s], openCount: 0, unruled: [], dateLabel: 'x', url }).text).not.toContain('Category control')
+  })
+})
+
+describe('category rules mails', () => {
+  const rows = [{ company: 'mt', sku: 'A<1', name: 'Alpha', qty: 25, old: null }, { company: 'mt', sku: 'A-2', name: 'Beta', qty: 40, old: 'OLD' }]
+  const numbers = [{ company: 'mt', code: '5', name: 'TOYS' }]
+
+  it('inquiry mail carries the file the upload reads back', () => {
+    const e = inquiryEmail('mt', rows, numbers, '2026-12-28', url)
+    expect(e.subject).toBe('[Dashboard data] [MONKEYTIME] Items waiting for a category number: 2 (2026-12-28)')
+    expect(e.table?.filename).toBe('needs_category_mt_2026-12-28.xlsx')
+    expect(e.table?.sheet).toBe(INQUIRY_SHEET)
+    expect(e.table?.headers).toEqual([...INQUIRY_HEADERS])
+    expect(e.table?.rows).toEqual([['A<1', 'Alpha', 25, '', ''], ['A-2', 'Beta', 40, 'OLD', '']])
+    expect(e.table?.extraSheets).toEqual([{ sheet: NUMBERS_SHEET, headers: [...NUMBERS_HEADERS], rows: [['5', 'TOYS']] }])
+    expect(e.text).toContain('upload')
+    expect(e.html).toContain('Open the Items page')
+    expect(e.html).not.toContain('Open the Data Health page')
+    expect(e.html).toContain('A&lt;1')
+    expect(e.html).not.toContain('A<1')
+  })
+
+  it('rules companies get the inquiry mail instead of the no-category list, others are unchanged', () => {
+    const unc = [{ company: 'mt', sku: 'U-1', name: 'x', qty: 1 }, { company: 'pupik', sku: 'P-1', name: 'y', qty: 2 }]
+    const mails = companyMails(unc, { companies: ['mt'], rows, numbers }, '2026-12-28', url)
+    expect(mails.map(m => m.table?.filename)).toEqual(['needs_category_mt_2026-12-28.xlsx', 'in_stock_no_category_pupik_2026-12-28.xlsx'])
+  })
+
+  it('a rules company with waiting items only on a category (not in the no-category list) still gets its mail', () => {
+    expect(companyMails([], { companies: ['mt'], rows, numbers }, '2026-12-28', url)).toHaveLength(1)
+  })
+
+  it('a rules company with nothing waiting gets no mail', () => {
+    const unc = [{ company: 'mt', sku: 'U-1', name: 'x', qty: 1 }]
+    expect(companyMails(unc, { companies: ['mt'], rows: [], numbers }, '2026-12-28', url)).toEqual([])
+  })
+
+  it('without the rules function the old mails go out unchanged', () => {
+    const unc = [{ company: 'mt', sku: 'U-1', name: 'x', qty: 1 }]
+    expect(companyMails(unc, null, '2026-12-28', url)).toEqual([uncategorizedEmail('mt', unc, '2026-12-28', url)])
+  })
+
+  it('held mail counts removals as well', () => {
+    const e = categoryHeldEmail([{ id: 1, company: 'mt', newFlags: 0, newRestores: 163, newRemovals: 28, threshold: 35, catalogItems: 714 }], url)
+    expect(e.text).toContain('163 updates and 28 removals waiting (limit 35')
+    expect(e.text).toContain('updates and removals')
+    expect(e.html).toContain('28 removals')
   })
 })

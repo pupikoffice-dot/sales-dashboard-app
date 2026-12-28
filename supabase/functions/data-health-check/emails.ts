@@ -4,7 +4,8 @@
 import type { Status } from './evaluate.ts'
 
 /** A table to send as an Excel attachment (the edge function turns it into an .xlsx; this file stays free of libraries). */
-export type EmailTable = { filename: string; sheet: string; headers: string[]; rows: (string | number)[][] }
+export type EmailSheet = { sheet: string; headers: string[]; rows: (string | number)[][] }
+export type EmailTable = EmailSheet & { filename: string; extraSheets?: EmailSheet[] }
 export type Email = { subject: string; text: string; html: string; table?: EmailTable }
 export type FixRule = { fix_hint: string; impact: string }
 const P = '[Dashboard data]'
@@ -26,7 +27,7 @@ const button = (url: string, label: string, tone: Tone) =>
   `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;"><tr><td align="center" bgcolor="${TONES[tone].solid}" style="border-radius:6px;"><a href="${escA(url)}" target="_blank" style="display:inline-block;${FONT}font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:6px;">${esc(label)}</a></td></tr></table>`
 
 /** The shared frame: grey canvas, centred 640px card, coloured header band, button, footer. */
-function frame(o: { tone: Tone; title: string; sub?: string; preheader: string; body: string; url: string; footnote?: string }): string {
+function frame(o: { tone: Tone; title: string; sub?: string; preheader: string; body: string; url: string; footnote?: string; cta?: string }): string {
   const t = TONES[o.tone]
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(o.title)}</title>
 <style>@media only screen and (max-width:480px){.px{padding-left:14px!important;padding-right:14px!important}.tilen{font-size:24px!important}.ttl{font-size:19px!important}}</style></head>
@@ -39,7 +40,7 @@ function frame(o: { tone: Tone; title: string; sub?: string; preheader: string; 
 <div class="ttl" style="font-size:22px;font-weight:700;line-height:1.25;color:#ffffff;margin-top:6px;word-wrap:break-word;">${esc(o.title)}</div>
 ${o.sub ? `<div style="font-size:14px;color:#ffffff;margin-top:6px;opacity:.9;">${esc(o.sub)}</div>` : ''}</td></tr>
 ${o.body}
-<tr><td class="px" align="center" style="padding:20px 24px 24px;">${button(o.url, 'Open the Data Health page', o.tone === 'green' ? 'green' : o.tone === 'red' ? 'red' : 'grey')}</td></tr>
+<tr><td class="px" align="center" style="padding:20px 24px 24px;">${button(o.url, o.cta ?? 'Open the Data Health page', o.tone === 'green' ? 'green' : o.tone === 'red' ? 'red' : 'grey')}</td></tr>
 <tr><td class="px" style="border-top:1px solid #e3e7eb;padding:14px 24px;${FONT}font-size:12px;line-height:1.5;color:#78858f;">${o.footnote ? `${esc(o.footnote)}<br>` : ''}Sent automatically by the data health monitor. If the button does not work, open: <a href="${escA(o.url)}" style="color:#546e7a;word-break:break-all;">${esc(o.url)}</a></td></tr>
 </table></td></tr></table></body></html>`
 }
@@ -174,29 +175,84 @@ ${rows.length > preview.length ? `<tr><td colspan="3" style="padding:6px 10px;bo
   }
 }
 
+export type InquiryItem = { company: string; sku: string; name: string; qty: number; old: string | null }
+export type CategoryNumber = { company: string; code: string; name: string }
+/** What data_health_category_inquiry() returns; `companies` are those that have category rules. */
+export type CategoryInquiry = { companies: string[]; rows: InquiryItem[]; numbers: CategoryNumber[] }
+
+/**
+ * Items of a company with category rules that need a category number. The attached file is the one the dashboard
+ * reads back: sheet, column names and order must match INQUIRY_HEADERS / NUMBERS_HEADERS in src/lib/categoryRules.ts.
+ */
+export function inquiryEmail(company: string, rows: InquiryItem[], numbers: CategoryNumber[], isoDate: string, url: string): Email {
+  const name = companyName(company)
+  const n = rows.length, items = `item${n === 1 ? '' : 's'}`
+  const how = 'Fill the "Category number" column in the attached Excel file (the valid numbers are on its second sheet), then upload the file in the dashboard: Items, Category control, Needs category.'
+  const text = [`${name}: ${n} ${items} in stock ${n === 1 ? 'is' : 'are'} waiting for a category number.`, how, '', `Details: ${url}`].join('\n')
+  const preview = rows.slice(0, 8)
+  const list = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;border:1px solid #e3e7eb;border-radius:6px;">
+<tr style="background:#f4f6f8;"><td style="padding:6px 10px;font-size:12px;font-weight:700;color:#78858f;">Item number</td><td style="padding:6px 10px;font-size:12px;font-weight:700;color:#78858f;">Item</td><td align="right" style="padding:6px 10px;font-size:12px;font-weight:700;color:#78858f;">Stock</td></tr>
+${preview.map(r => `<tr><td valign="top" style="padding:6px 10px;border-top:1px solid #eef1f4;font-size:13px;word-break:break-all;">${esc(r.sku)}</td><td valign="top" style="padding:6px 10px;border-top:1px solid #eef1f4;font-size:13px;">${esc(r.name)}</td><td align="right" valign="top" style="padding:6px 10px;border-top:1px solid #eef1f4;font-size:13px;">${esc(String(r.qty))}</td></tr>`).join('')}
+${n > preview.length ? `<tr><td colspan="3" style="padding:6px 10px;border-top:1px solid #eef1f4;font-size:12px;color:#78858f;">... and ${n - preview.length} more in the attachment</td></tr>` : ''}</table>`
+  const body = block(tiles([{ n, label: `${items} waiting for a category number`, tone: 'amber' }]))
+    + block(`<div>${esc(how)}</div>${list}`, '14px 24px 0')
+  const html = frame({ tone: 'amber', title: `${name}: ${n} ${items} waiting for a category number`, sub: isoDate,
+    preheader: `${n} ${items} need a category number. Excel file attached.`, body, url, cta: 'Open the Items page' })
+  return {
+    ...mk(`${P} [${name}] Items waiting for a category number: ${n} (${isoDate})`, text, html),
+    table: {
+      filename: `needs_category_${company}_${isoDate}.xlsx`, sheet: 'Needs category',
+      headers: ['Item number', 'Item name', 'Stock', 'Old category', 'Category number'],
+      rows: rows.map(r => [r.sku, r.name, r.qty, r.old ?? '', '']),
+      extraSheets: [{ sheet: 'Valid categories', headers: ['Category number', 'Category name'], rows: numbers.map(x => [x.code, x.name]) }],
+    },
+  }
+}
+
+/**
+ * The per-company mails that follow the daily summary. A company with category rules gets its inquiry file (only when
+ * something waits); every other company gets the no-category list. `inquiry` is null when the database has no rules.
+ */
+export function companyMails(uncategorized: UncategorizedRow[], inquiry: CategoryInquiry | null, isoDate: string, url: string): Email[] {
+  const rules = new Set(inquiry?.companies ?? [])
+  const companies = [...new Set([...uncategorized.map(r => r.company), ...rules])].sort()
+  const mails: Email[] = []
+  for (const co of companies) {
+    if (inquiry && rules.has(co)) {
+      const rows = inquiry.rows.filter(r => r.company === co)
+      if (rows.length) mails.push(inquiryEmail(co, rows, inquiry.numbers.filter(x => x.company === co), isoDate, url))
+    } else mails.push(uncategorizedEmail(co, uncategorized.filter(r => r.company === co), isoDate, url))
+  }
+  return mails
+}
+
 export type CategoryControlCounts = {
   toDecide: number; restorePending: number; clearPending?: number; held: number
 }
-export type HeldBatch = { id: number; company: string; newFlags: number; newRestores: number; threshold: number; catalogItems: number }
+export type HeldBatch = { id: number; company: string; newFlags: number; newRestores: number; newRemovals?: number; threshold: number; catalogItems: number }
 
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+// companies with category rules also remove categories; the others only restore
 const heldLine = (b: HeldBatch) =>
-  `${b.newRestores} automatic restore${b.newRestores === 1 ? '' : 's'} waiting (limit ${b.threshold} = 5% of ${b.catalogItems} categorised items, max 300)`
+  `${b.newRemovals ? `${count(b.newRestores, 'update')} and ${count(b.newRemovals, 'removal')}` : count(b.newRestores, 'automatic restore')} waiting (limit ${b.threshold} = 5% of ${b.catalogItems} categorised items, max 300)`
 
 /** ONE mail when the safety cap held back a batch of automatic restores: an admin must approve it in the dashboard. Items to decide are never held. */
 export function categoryHeldEmail(batches: HeldBatch[], url: string): Email {
   const n = batches.length
+  const removing = batches.some(b => b.newRemovals)
+  const what = removing ? 'changes (updates and removals)' : 'restores'
   const text = [
-    `The category control found more automatic restores than the safety limit allows, so none were queued for ${n === 1 ? 'this company' : 'these companies'}:`,
+    `The category control found more automatic ${what} than the safety limit allows, so none were queued for ${n === 1 ? 'this company' : 'these companies'}:`,
     ...batches.map(b => `  ${companyName(b.company)}: ${heldLine(b)}`),
-    '', 'Open the Items area, tab "Category control" and approve the batch to queue all the restores at once. Items waiting for your decision are not affected.',
+    '', `Open the Items area, tab "Category control" and approve the batch to queue all the ${removing ? 'changes' : 'restores'} at once. Items waiting for your decision are not affected.`,
     '', `Details: ${url}`,
   ].join('\n')
   const rows = batches.map(b => `<tr><td style="padding:0 0 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${TONES.amber.soft};border-left:5px solid ${TONES.amber.solid};border-radius:4px;"><tr><td style="padding:9px 12px;${FONT}font-size:14px;line-height:1.45;">
 <b>${esc(companyName(b.company))}</b><div style="font-size:13px;color:${TONES.amber.text};margin-top:3px;">${esc(heldLine(b))}</div></td></tr></table></td></tr>`).join('')
   const body = block(tiles([{ n, label: `held batch${n === 1 ? '' : 'es'} to approve`, tone: 'amber' }]))
-    + block(`<div>No restore was queued for ${n === 1 ? 'this company' : 'these companies'} until an admin approves it. Open the Items area, tab <b>Category control</b>.</div>`, '14px 24px 0')
+    + block(`<div>No ${removing ? 'change' : 'restore'} was queued for ${n === 1 ? 'this company' : 'these companies'} until an admin approves it. Open the Items area, tab <b>Category control</b>.</div>`, '14px 24px 0')
     + block(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>`, '12px 24px 0')
-  const html = frame({ tone: 'amber', title: `Category control: ${n} batch${n === 1 ? '' : 'es'} held`, sub: 'Safety limit reached', preheader: 'More automatic restores than the safety limit allows. Approval needed.', body, url })
+  const html = frame({ tone: 'amber', title: `Category control: ${n} batch${n === 1 ? '' : 'es'} held`, sub: 'Safety limit reached', preheader: `More automatic ${what} than the safety limit allows. Approval needed.`, body, url })
   return mk(`${P} Category control: batch held for approval (${batches.map(b => companyName(b.company)).join(', ')})`, text, html)
 }
 

@@ -924,6 +924,7 @@ export const messages: Record<keyof typeof en, string> = {
   'ccr.held': 'הגענו לסף הבטיחות: {restores} עדכונים ו-{removals} הסרות ממתינים (סף {limit}). דבר לא נכנס לתור.',
   'ccr.confirm.approve': 'להכניס לתור את כל השינויים הממתינים של {co}?',
   'ccr.allHidden': 'ל-{co} יש מסך משלה: יש לבחור אותה ברשימת החברות.',
+  'ccr.allHeld': 'שם ממתינה אצווה לאישור.',
   'cc.empty': '(ריק)',
   'cc.auto': 'אוטומטי',
   'cc.presale.title': 'פריסייל ({n})',

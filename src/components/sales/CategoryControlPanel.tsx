@@ -185,7 +185,10 @@ export function CategoryControlPanel({ company, searchQuery }: Props) {
     <div>
       <p style={{ margin: '10px 0', opacity: 0.8, maxWidth: 900 }}>{t('cc.intro')}</p>
       {company === 'all' && rulesCos.length > 0 && (
-        <p style={{ margin: '6px 0', fontWeight: 600 }}>{t('ccr.allHidden', { co: rulesCos.map(companyLabel).join(', ') })}</p>
+        <p style={{ margin: '6px 0', fontWeight: 600 }}>
+          {t('ccr.allHidden', { co: rulesCos.map(companyLabel).join(', ') })}
+          {q.data?.held.some(h => rulesCos.includes(h.co) && h.status !== 'approved') ? ` ${t('ccr.allHeld')}` : ''}
+        </p>
       )}
 
       {held.map(h => (

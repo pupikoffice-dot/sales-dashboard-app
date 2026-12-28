@@ -5,7 +5,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { evaluate, localParts, isRestDay, JOB_CHECKS, type JobResult, type Rule, type Latest, type SyncLog, type Status, type ContentItem } from './evaluate.ts'
 import { planIncidents, REOPEN_DAMP_H, type ClosedIncident, type OpenIncident } from './incidents.ts'
-import { alertEmail, categoryHeldEmail, digestEmail, resolvedDigestEmail, summaryEmail, uncategorizedEmail, type CategoryControlCounts, type Email, type EmailTable, type HeldBatch, type UncategorizedRow } from './emails.ts'
+import { alertEmail, categoryHeldEmail, companyMails, digestEmail, resolvedDigestEmail, summaryEmail, type CategoryControlCounts, type CategoryInquiry, type Email, type EmailSheet, type EmailTable, type HeldBatch, type UncategorizedRow } from './emails.ts'
 
 // Email links: production (OMEGA) project -> production site, otherwise the beta site. DATA_HEALTH_PAGE_URL overrides.
 const IS_OMEGA = (Deno.env.get('SUPABASE_URL') ?? '').includes('hzgpkkbqhmtwqhkcntcc')
@@ -16,10 +16,13 @@ const PAGE_URL = Deno.env.get('DATA_HEALTH_PAGE_URL')
 async function xlsxBase64(t: EmailTable): Promise<string> {
   // loaded on demand: if the library cannot load, only the attachment is lost, never the monitor itself
   const XLSX = await import('npm:xlsx@0.18.5')
-  const ws = XLSX.utils.aoa_to_sheet([t.headers, ...t.rows])
-  ws['!cols'] = t.headers.map((h, i) => ({ wch: Math.min(60, Math.max(h.length, ...t.rows.map(r => String(r[i] ?? '').length)) + 2) }))
   const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, ws, t.sheet)
+  const sheets: EmailSheet[] = [t, ...(t.extraSheets ?? [])]
+  for (const s of sheets) {
+    const ws = XLSX.utils.aoa_to_sheet([s.headers, ...s.rows])
+    ws['!cols'] = s.headers.map((h, i) => ({ wch: Math.min(60, Math.max(h.length, ...s.rows.map(r => String(r[i] ?? '').length)) + 2) }))
+    XLSX.utils.book_append_sheet(wb, ws, s.sheet)
+  }
   return XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }) as string
 }
 
@@ -149,9 +152,12 @@ Deno.serve(async () => {
     if (summarySent) {
       await sb.from('data_health_settings').update({ last_summary_date: local.date }).eq('id', true)
       // One mail per company (different people handle each), same recipients, company named in the subject.
+      // Companies with category rules get the inquiry file instead (optional: older databases lack the function).
       const uncRows = unc.error ? [] : ((unc.data ?? []) as UncategorizedRow[])
-      for (const co of [...new Set(uncRows.map(r => r.company))].sort())
-        await send(uncategorizedEmail(co, uncRows.filter(r => r.company === co), local.date, PAGE_URL))
+      const inq = await sb.rpc('data_health_category_inquiry')
+      if (inq.error) log.push(`category inquiry unavailable: ${inq.error.message}`)
+      for (const mail of companyMails(uncRows, inq.error ? null : (inq.data as CategoryInquiry), local.date, PAGE_URL.replace('/admin/data-health', '/items')))
+        await send(mail)
     }
     await sb.from('source_file_observations').delete().lt('observed_at', new Date(now.getTime() - 365 * 86_400_000).toISOString())
   }

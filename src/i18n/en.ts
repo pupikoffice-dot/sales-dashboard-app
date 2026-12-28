@@ -923,6 +923,7 @@ export const messages = {
   'ccr.held': 'safety limit reached: {restores} updates and {removals} removals waiting (limit {limit}). Nothing was queued.',
   'ccr.confirm.approve': 'Queue all the waiting changes for {co}?',
   'ccr.allHidden': '{co} has its own screen: choose it in the company list.',
+  'ccr.allHeld': 'A held batch is waiting for approval there.',
   'cc.empty': '(empty)',
   'cc.auto': 'Automatic',
   'cc.presale.title': 'Presale ({n})',

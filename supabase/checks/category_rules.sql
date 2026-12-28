@@ -349,3 +349,25 @@ begin
   assert (r->>'done')::int = 1, r::text;
 end $$;
 rollback;
+
+-- ================================================================ section: email
+begin;
+delete from public.inventory where company = 'gold';
+delete from public.item_catalog where company = 'gold';
+insert into public.item_category_settings (company) values ('gold');
+insert into public.item_category_numbers (company, code, name, last_seen_at) values
+  ('gold','5','ZZT-OLDNAME', now() - interval '1 day'), ('gold','5','ZZT-TOYS', now());
+insert into public.item_catalog (company, sku, tablet_cat, synced_at) values ('gold','ZZT-Q','',now()), ('gold','ZZT-S','ZZT-TOYS',now());
+insert into public.inventory (company, sku, name, qty_on_hand, synced_at) values ('gold','ZZT-Q','ZZT-Q name',30,now()), ('gold','ZZT-S','ZZT-S name',30,now());
+do $$
+declare r jsonb := public.data_health_category_inquiry();
+begin
+  assert r->'companies' ? 'gold', r->>'companies';
+  assert (select count(*) from jsonb_array_elements(r->'rows') x where x->>'company'='gold') = 1, r->>'rows';
+  assert exists (select 1 from jsonb_array_elements(r->'rows') x where x->>'sku'='ZZT-Q' and x->>'name'='ZZT-Q name' and (x->>'qty')::numeric=30), r->>'rows';
+  assert (select jsonb_agg(x->>'name') from jsonb_array_elements(r->'numbers') x where x->>'company'='gold' and x->>'code'='5') = '["ZZT-TOYS"]'::jsonb, 'one name per number, the latest';
+  assert not has_function_privilege('authenticated', 'public.data_health_category_inquiry()', 'execute'), 'service role only';
+  assert not has_function_privilege('anon', 'public.data_health_category_inquiry()', 'execute'), 'service role only';
+  assert has_function_privilege('service_role', 'public.data_health_category_inquiry()', 'execute'), 'service role runs it';
+end $$;
+rollback;

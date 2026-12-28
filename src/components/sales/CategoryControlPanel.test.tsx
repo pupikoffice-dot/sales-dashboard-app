@@ -80,6 +80,12 @@ describe('CategoryControlPanel with rules companies', () => {
     expect(host.textContent).toContain('has its own screen')
   })
 
+  it('says under all companies that a held batch waits on the other screen', async () => {
+    state.control = parseCategoryControl({ canWrite: true, canApprove: true, held: [{ id: 7, co: 'mt', newRestores: 163, threshold: 35, status: 'held' }] })
+    await mount('all')
+    expect(host.textContent).toContain('held batch is waiting for approval there')
+  })
+
   it('stays as before when no company has rules', async () => {
     state.rules = EMPTY_CATEGORY_RULES
     await mount('mt')
