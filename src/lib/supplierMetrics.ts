@@ -1,4 +1,5 @@
 import type { SalesRow } from '../types/dashboard'
+import { withGrow } from './periodMeters'
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -28,6 +29,8 @@ export interface SupplierMonthRow {
   monthly: number[]
   total: number
   avg: number
+  /** Sales in the same 12 months one year earlier. */
+  prevTotal: number
 }
 
 export interface SupplierMonthlyMatrix {
@@ -37,6 +40,11 @@ export interface SupplierMonthlyMatrix {
   monthTotals: number[]
   grandTotal: number
   grandAvg: number
+  grandPrevTotal: number
+  /** Calendar years the previous-year window reads, so the page can make sure they are downloaded. */
+  prevYears: number[]
+  /** Grow sales are counted here with Pupik (they moved into Pupik in 2026). */
+  inclGrow: boolean
 }
 
 /**
@@ -44,6 +52,7 @@ export interface SupplierMonthlyMatrix {
  * month, plus each supplier's monthly average — so the Oversight matrix shows
  * "monthly sales per supplier vs yearly average". Built from rep891 sales rows
  * (company tag === co.id); supplier comes from the row's resolved supplier name.
+ * Pupik includes Grow, in both years, as the yearly sales meters do.
  */
 export function computeSupplierMonthlyMatrix(
   companyRows: SalesRow[],
@@ -62,14 +71,31 @@ export function computeSupplierMonthlyMatrix(
   }
   const idx = new Map(months.map((m, i) => [m.ym, i]))
 
+  // The same 12 months one year earlier: ym -> same column.
+  const prevIdx = new Map<string, number>()
+  const prevYears = new Set<number>()
+  months.forEach((m, i) => {
+    const [y, mo] = m.ym.split('-').map(Number)
+    prevIdx.set(`${y - 1}-${mo}`, i)
+    prevYears.add(y - 1)
+  })
+
+  const counted = new Set(withGrow([company]))
   const bySup = new Map<string, number[]>()
+  const prevBySup = new Map<string, number>()
+  let inclGrow = false
   for (const r of companyRows) {
-    if (r.company !== company) continue // rep891 sales rows are tagged with the bare company id
+    if (!counted.has(String(r.company))) continue // rep891 sales rows are tagged with the bare company id
     const ym = `${Number(r.year)}-${Number(r.month)}`
     const mi = idx.get(ym)
-    if (mi === undefined) continue
+    if (mi === undefined && !prevIdx.has(ym)) continue
     const sup = String(r.supplier || '(No supplier)')
     if (isHiddenSupplier(sup)) continue // internal/company + Local Sup hidden from supplier tables
+    if (r.company !== company) inclGrow = true
+    if (mi === undefined) {
+      prevBySup.set(sup, (prevBySup.get(sup) ?? 0) + (Number(r.cash) || 0))
+      continue
+    }
     let arr = bySup.get(sup)
     if (!arr) {
       arr = months.map(() => 0)
@@ -81,7 +107,7 @@ export function computeSupplierMonthlyMatrix(
   const suppliers = [...bySup.entries()]
     .map(([supplier, monthly]) => {
       const total = monthly.reduce((a, b) => a + b, 0)
-      return { supplier, monthly, total, avg: total / months.length }
+      return { supplier, monthly, total, avg: total / months.length, prevTotal: prevBySup.get(supplier) ?? 0 }
     })
     .filter(s => s.total >= SUPPLIER_MIN_TOTAL)
     .sort((a, b) => b.total - a.total)
@@ -90,5 +116,14 @@ export function computeSupplierMonthlyMatrix(
 
   const monthTotals = months.map((_, i) => suppliers.reduce((s, sup) => s + sup.monthly[i], 0))
   const grandTotal = monthTotals.reduce((a, b) => a + b, 0)
-  return { months, suppliers, monthTotals, grandTotal, grandAvg: grandTotal / months.length }
+  return {
+    months,
+    suppliers,
+    monthTotals,
+    grandTotal,
+    grandAvg: grandTotal / months.length,
+    grandPrevTotal: suppliers.reduce((s, sup) => s + sup.prevTotal, 0),
+    prevYears: [...prevYears].sort(),
+    inclGrow,
+  }
 }

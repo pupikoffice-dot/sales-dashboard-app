@@ -123,8 +123,10 @@ function ClassicOversitePage({
   const { session } = useAuth()
   const { access } = useDashboardAccess()
   // Use access-scoped `rows` from the hook (already memoised) — do not re-filter allRows.
-  const { rows: companyRows, debtRows, debtLastUpdate, wmsStock, wmsNames, isLoading, error, data: dashboardData } =
-    useDashboardData()
+  const {
+    rows: companyRows, debtRows, debtLastUpdate, wmsStock, wmsNames, isLoading, error, data: dashboardData,
+    loadedYears, loadYear,
+  } = useDashboardData()
   const arrange = useOversightArrange('classic')
   const classicBoard = arrange.displayBoard
   const [debtModalCo, setDebtModalCo] = useState<LogicalCompany | null>(null)
@@ -248,6 +250,16 @@ function ClassicOversitePage({
       }
     })
   }, [displayedCompanies, companyRows, debtRows, ctx, dashboardData?.debtFileDates, debtLastUpdate])
+
+  // The supplier table compares with the previous year; from January that reaches a year not downloaded at first open.
+  const missingPrevYears = loadedYears === null
+    ? ''
+    : [...new Set(companyColumns.flatMap(c => c.supplierMatrix?.prevYears ?? []))]
+        .filter(y => !loadedYears.includes(y))
+        .join(',')
+  useEffect(() => {
+    if (missingPrevYears) for (const y of missingPrevYears.split(',')) void loadYear(Number(y))
+  }, [missingPrevYears, loadYear])
 
   const deliveryModal = deliveryModalCo
     ? companyColumns.find(c => c.co.id === deliveryModalCo) ?? null
@@ -498,7 +510,10 @@ function ClassicOversitePage({
             if (showModule('suppliers')) {
               sectionNodes.suppliers = (
                   <OversiteSection title={`🏭 ${t('oversite.supplierMonthly')}`} updatedAt={segUpdated(co.id, 'sales')} sourceFile={srcFile(co.id, 'suppliers')}>
-                    <OversiteSuppliersMatrix matrix={supplierMatrix} />
+                    <OversiteSuppliersMatrix
+                      matrix={supplierMatrix}
+                      prevReady={loadedYears === null || !!supplierMatrix?.prevYears.every(y => loadedYears.includes(y))}
+                    />
                   </OversiteSection>
               )
             }

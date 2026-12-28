@@ -3,7 +3,7 @@ import { useLocale } from '../../context/LocaleContext'
 import { fmt, fmtCompact } from '../../lib/format'
 import type { SupplierMonthlyMatrix } from '../../lib/supplierMetrics'
 
-type SortKey = 'total' | 'last' | 'avg'
+type SortKey = 'total' | 'prev' | 'last' | 'avg'
 
 const CHART_MONTHS = 6
 const TOP_N = 8
@@ -14,11 +14,18 @@ const COLORS = 10 // sup-c0..sup-c9
  * chart (last 6 months, top suppliers + Other) on top, then the full matrix
  * table (12 months vs each supplier's monthly average) for the detail.
  *
- * Detail-table column order: Supplier | Avg | current month | prior months in
- * descending (newest -> oldest) order — so the two most important figures
- * (average, current month) sit right next to the name with no scrolling.
+ * Detail-table column order: Supplier | Avg | Total | Previous-year total |
+ * current month | prior months newest -> oldest, so the summary figures sit
+ * next to the name with no scrolling.
  */
-export function OversiteSuppliersMatrix({ matrix }: { matrix: SupplierMonthlyMatrix | null }) {
+export function OversiteSuppliersMatrix({
+  matrix,
+  prevReady = true,
+}: {
+  matrix: SupplierMonthlyMatrix | null
+  /** False while an older year the previous-year column needs is still downloading. */
+  prevReady?: boolean
+}) {
   const { t } = useLocale()
   const [sortKey, setSortKey] = useState<SortKey>('total')
 
@@ -57,7 +64,10 @@ export function OversiteSuppliersMatrix({ matrix }: { matrix: SupplierMonthlyMat
   const sorted = useMemo(() => {
     if (!matrix) return []
     const key = (s: (typeof matrix.suppliers)[number]) =>
-      sortKey === 'last' ? s.monthly[lastIdx] : sortKey === 'avg' ? s.avg : s.total
+      sortKey === 'last' ? s.monthly[lastIdx]
+      : sortKey === 'avg' ? s.avg
+      : sortKey === 'prev' ? s.prevTotal
+      : s.total
     return [...matrix.suppliers].sort((a, b) => key(b) - key(a))
   }, [matrix, sortKey, lastIdx])
 
@@ -131,6 +141,14 @@ export function OversiteSuppliersMatrix({ matrix }: { matrix: SupplierMonthlyMat
                 >
                   {t('oversite.total')}{sortArrow('total')}
                 </th>
+                <th
+                  className="ov-sup-avg ov-sup-sortable"
+                  role="button"
+                  onClick={() => setSortKey('prev')}
+                  title={t('oversite.sortDesc')}
+                >
+                  {t('oversite.prevTotal')}{sortArrow('prev')}
+                </th>
                 {colOrder.map(i => (
                   <th
                     key={months[i].ym}
@@ -151,6 +169,9 @@ export function OversiteSuppliersMatrix({ matrix }: { matrix: SupplierMonthlyMat
                   <td className="ov-sup-name" title={s.supplier}>{s.supplier}</td>
                   <td className="cr ov-sup-avg">{fmt(s.avg)}</td>
                   <td className="cr ov-sup-avg" title={fmt(s.total)}>{fmtCompact(s.total)}</td>
+                  <td className="cr ov-sup-avg" title={prevReady ? fmt(s.prevTotal) : undefined}>
+                    {!prevReady ? '…' : s.prevTotal ? fmtCompact(s.prevTotal) : '—'}
+                  </td>
                   {colOrder.map(i => {
                     const v = s.monthly[i]
                     const cls = v > s.avg * 1.05 ? 'sup-above' : v < s.avg * 0.95 ? 'sup-below' : ''
@@ -173,6 +194,9 @@ export function OversiteSuppliersMatrix({ matrix }: { matrix: SupplierMonthlyMat
                 <td className="cr ov-sup-avg" title={fmt(matrix.grandTotal)}>
                   {fmtCompact(matrix.grandTotal)}
                 </td>
+                <td className="cr ov-sup-avg" title={prevReady ? fmt(matrix.grandPrevTotal) : undefined}>
+                  {prevReady ? fmtCompact(matrix.grandPrevTotal) : '…'}
+                </td>
                 {colOrder.map(i => (
                   <td key={months[i].ym} className={`cr${months[i].isCurrent ? ' ov-sup-cur' : ''}`}>
                     {fmt(monthTotals[i])}
@@ -182,7 +206,10 @@ export function OversiteSuppliersMatrix({ matrix }: { matrix: SupplierMonthlyMat
             </tfoot>
           </table>
         </div>
-      <div className="ov-supplier-matrix-note">{t('oversite.supplierMatrixNote')}</div>
+      <div className="ov-supplier-matrix-note">
+        {t('oversite.supplierMatrixNote')} {t('oversite.supplierPrevNote')}
+        {matrix.inclGrow ? ` ${t('oversite.supplierInclGrow')}` : ''}
+      </div>
     </div>
   )
 }
