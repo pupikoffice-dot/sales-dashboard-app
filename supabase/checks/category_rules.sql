@@ -92,3 +92,125 @@ begin
   reset role;
 end $$;
 rollback;
+
+-- ================================================================ section: evaluate
+begin;
+delete from public.inventory where company = 'gold';
+delete from public.item_catalog where company = 'gold';
+insert into public.item_category_settings (company, low_stock_limit, low_stock_code) values ('gold', 20, '91');
+insert into public.item_category_codes (company, level, code, description) values ('gold',7,'91','ZZT-BLOCKED'), ('gold',7,'5','ZZT-TOYS');
+create temp table v (sku text, cat text, qty numeric) on commit drop;
+insert into v values ('ZZT-A','',19), ('ZZT-B','',30), ('ZZT-H','ZZT-BLOCKED',30), ('ZZT-H2','ZZT-BLOCKED',30), ('ZZT-K','ZZT-TOYS',0),
+  ('ZZT-L','ZZT-TOYS',0), ('ZZT-M','',30), ('ZZT-Q','ZZT-BLOCKED',30);
+insert into v select 'ZZT-Z-' || g, 'ZZT-TOYS', 100 from generate_series(1, 400) g;   -- filler: safety limit = 20
+insert into public.item_catalog (company, sku, tablet_cat, synced_at) select 'gold', sku, cat, now() from v;
+insert into public.inventory (company, sku, qty_on_hand, synced_at) select 'gold', sku, qty, now() from v;
+insert into public.item_category_last (company, sku, last_category, category_seen_at, first_seen_with_this_category, keep_category)
+select 'gold', sku, 'ZZT-TOYS', now(), now(), 'ZZT-TOYS' from v where sku in ('ZZT-A','ZZT-B','ZZT-M');
+update public.item_category_last set keep_category = 'ZZT-TOYS' where company = 'gold' and sku in ('ZZT-H','ZZT-H2','ZZT-Q');
+insert into public.item_category_actions (company, sku, action, to_category, origin) values ('gold','ZZT-B','RESTORE','ZZT-TOYS','auto');
+insert into public.item_category_flags (company, sku) values ('gold','ZZT-K');
+
+do $$
+declare r jsonb; n int;
+begin
+  -- first run
+  r := public.category_control_apply_rules('gold');
+  assert r->>'status' = 'ok' and r->>'mode' = 'rules', r::text;
+  assert (r->>'newRestores')::int = 2 and (r->>'proposals')::int = 3 and (r->>'newRemovals')::int = 2, r::text;
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-H' and status='proposed' and to_code='5' and from_category='ZZT-BLOCKED'), 'proposal';
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-K' and action='CLEAR' and status='pending' and source='no_stock' and from_category='ZZT-TOYS'), 'removal';
+  assert (select count(*)=1 and bool_and(to_code='5' and source='history') from item_category_actions where company='gold' and sku='ZZT-B'), 'existing suggestion is completed, not duplicated';
+  assert exists (select 1 from item_category_flags where company='gold' and sku='ZZT-K' and resolved_reason='rules'), 'flags closed';
+
+  -- second run: nothing new
+  r := public.category_control_apply_rules('gold');
+  assert (r->>'newRestores')::int = 0 and (r->>'proposals')::int = 0 and (r->>'newRemovals')::int = 0 and (r->>'cancelled')::int = 0, r::text;
+
+  -- things change
+  update inventory set qty_on_hand = 19 where company='gold' and sku='ZZT-B';
+  update item_catalog set tablet_cat = 'ZZT-BLOCKED', synced_at = now() where company='gold' and sku in ('ZZT-A','ZZT-M');
+  update inventory set qty_on_hand = 50 where company='gold' and sku='ZZT-K';
+  update item_category_actions set status = 'rejected' where company='gold' and sku='ZZT-H2';
+  update item_catalog set tablet_cat = '', synced_at = now() where company='gold' and sku='ZZT-Q';
+  r := public.category_control_apply_rules('gold');
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-B' and status='cancelled' and to_category='ZZT-TOYS'), 'B old cancelled';
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-B' and status='pending' and to_category='ZZT-BLOCKED' and to_code='91'), 'B retargeted to 91';
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-A' and status='done' and to_category='ZZT-BLOCKED'), 'A entered in the ERP';
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-K' and status='cancelled' and action='CLEAR'), 'K got stock';
+  assert (select count(*)=1 and bool_and(status='rejected') from item_category_actions where company='gold' and sku='ZZT-H2'), 'rejected stays rejected';
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-Q' and status='pending' and to_category='ZZT-TOYS'), 'emptied: proposal became an update';
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-Q' and status='cancelled'), 'emptied: proposal cancelled';
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-M' and status='cancelled'), 'M automatic row cancelled';
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-M' and status='proposed' and to_category='ZZT-TOYS'), 'M now needs approval';
+
+  -- a rejection never hides a plain update; an approval survives; 91 done today does not block the next proposal
+  update item_catalog set tablet_cat = '', synced_at = now() where company='gold' and sku='ZZT-H2';
+  update item_category_actions set status='pending', origin='decision' where company='gold' and sku='ZZT-H' and status='proposed';
+  update item_catalog set tablet_cat = 'ZZT-BLOCKED', synced_at = now() where company='gold' and sku='ZZT-B';
+  r := public.category_control_apply_rules('gold');
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-H2' and status='pending' and to_category='ZZT-TOYS'), 'update after rejection';
+  assert not exists (select 1 from item_category_actions where company='gold' and sku='ZZT-H2' and status='rejected'), 'old rejection released';
+  assert (select count(*)=1 and bool_and(status='pending' and origin='decision') from item_category_actions where company='gold' and sku='ZZT-H'), 'approval survives';
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-B' and status='done' and to_category='ZZT-BLOCKED'), 'B done';
+  update inventory set qty_on_hand = 30 where company='gold' and sku='ZZT-B';
+  r := public.category_control_apply_rules('gold');
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-B' and status='proposed' and to_category='ZZT-TOYS'), 'proposal the same day';
+
+  -- safety limit (fewer than 20 categorised items: limit 0)
+  delete from item_catalog where company='gold' and sku like 'ZZT-Z-%';
+  delete from inventory where company='gold' and sku like 'ZZT-Z-%';
+  insert into item_catalog (company, sku, tablet_cat, synced_at) values ('gold','ZZT-N1','ZZT-TOYS', now());
+  r := public.category_control_apply_rules('gold');
+  assert r->>'status' = 'held', r::text;
+  assert not exists (select 1 from item_category_actions where company='gold' and sku='ZZT-N1'), 'held: nothing queued';
+  assert exists (select 1 from item_category_batches where company='gold' and status='held' and new_removals = 1), 'batch counts removals';
+  insert into inventory (company, sku, qty_on_hand, synced_at) values ('gold','ZZT-N1', 50, now());
+  r := public.category_control_apply_rules('gold');
+  assert r->>'status' = 'ok', r::text;
+  assert not exists (select 1 from item_category_batches where company='gold' and status in ('held','approved')), 'batch dismissed when back under the limit';
+  update inventory set qty_on_hand = 0 where company='gold' and sku='ZZT-N1';
+  r := public.category_control_apply_rules('gold');
+  assert r->>'status' = 'held', r::text;
+  update item_category_batches set status='approved' where company='gold' and status='held';
+  r := public.category_control_apply_rules('gold');
+  assert exists (select 1 from item_category_actions where company='gold' and sku='ZZT-N1' and status='pending'), 'approved batch is queued';
+  assert exists (select 1 from item_category_batches where company='gold' and status='released'), 'batch released';
+
+  -- unknown low-stock number changes nothing
+  select count(*) into n from item_category_actions where company='gold';
+  update item_category_settings set low_stock_code='99' where company='gold';
+  r := public.category_control_apply_rules('gold');
+  assert r->>'status' = 'stale', r::text;
+  update item_category_settings set low_stock_code='91' where company='gold';
+  -- stale files: the guard runs before the rules
+  r := public.category_control_eval_company('gold');
+  assert r->>'status' = 'stale', r::text;
+  assert (select count(*) from item_category_actions where company='gold') = n, 'nothing changed';
+  -- no undo for rules companies
+  assert position('item_category_settings' in (select prosrc from pg_proc where proname='category_control_undo' and pronamespace='public'::regnamespace)) > 0, 'undo guard';
+  assert position('''proposed''' in (select prosrc from pg_proc where proname='get_category_control' and pronamespace='public'::regnamespace)) > 0, 'history hides proposals';
+end $$;
+rollback;
+
+-- ================================================================ section: evaluate-mt (the real patched path)
+begin;
+insert into public.item_category_exemptions (company, report, match, value)
+select 'mt', 'both', 'prefix', p from unnest(array['DFZ','PRM','ALN','ASD','BBG','FFG','BAN','IRNS','MFT','SMBD']) p;
+insert into public.item_category_settings (company, never_remove) values ('mt', '{שירות}');
+do $$
+declare r jsonb;
+begin
+  r := public.category_control_evaluate('mt') -> 'companies' -> 0;
+  assert r->>'mode' = 'rules', r::text;
+  if r->>'status' = 'held' then   -- a first run is over the safety limit; approve it so the insert path runs
+    update item_category_batches set status = 'approved' where company='mt' and status='held';
+    r := public.category_control_evaluate('mt') -> 'companies' -> 0;
+  end if;
+  assert r->>'status' = 'ok', r::text;
+  assert not exists (select 1 from item_category_flags where company='mt' and resolved_at is null), 'no open flags';
+  assert not exists (select 1 from cc_targets('mt') where sku='SPR-0963' and bucket='remove'), 'service item is kept';
+  assert not exists (select 1 from item_category_actions where company='mt' and sku='SPR-0963' and action='CLEAR' and status='pending'), 'service item not queued';
+  assert not exists (select 1 from cc_targets('mt') where bucket in ('update','proposal') and target_name is null), 'every target number has a name';
+end $$;
+rollback;
