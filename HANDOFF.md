@@ -21,7 +21,7 @@ _Last updated: 2026-09-30 18:23:19 by Cursor_
 - Works now: Per-user **Hide in sidebar** (admin and super admin) — Navigation buttons (Oversight through Export), Deliveries, and the filter buttons; a check hides the button and leaves the module itself
 - Works now: User editor is a closed dropdown per group, including the hide groups and the class permission groups
 - Works now: Legacy backup unchanged on `legacy` branch
-- In progress: Nothing in progress
+- In progress: Monkeytime category rules (2026-12-28), built on branch `feature/category-rules`, database changes on BETA only, not merged, not deployed, not switched on. See `docs/architecture/category-rules.md`
 - Blocked: Dashboard sales data is stuck on 29 Sep (Monkeytime sales on 28 Sep). Hourly sync is succeeding, but Pupik and Monkeytime reports are still loaded from Drive, and those copies were last updated yesterday evening. Today's files are already on the office data share. Only Goldbug sales is read from that share. GitHub promote workflow still needs Supabase repo secrets (Action fails on each promote; steps done by hand)
 - Next up: Point the Pupik and Monkeytime sync at the office share the same way Goldbug already works, then run a refresh so 30 Sep shows up. Continue 2.9 work on beta; promote only when asked
 
