@@ -75,6 +75,9 @@ export function OversiteSuppliersMatrix({
 
   const { months, monthTotals, grandAvg } = matrix
   const sortArrow = (k: SortKey) => (sortKey === k ? ' ↓' : '')
+  // the average against the previous year's: no colour while that year is loading or has no sales
+  const avgTone = (avg: number, prevAvg: number) =>
+    !prevReady || !prevAvg ? '' : avg > prevAvg ? ' sup-up' : avg < prevAvg ? ' sup-down' : ''
 
   return (
     <div className="ov-supplier-matrix">
@@ -147,7 +150,7 @@ export function OversiteSuppliersMatrix({
                   onClick={() => setSortKey('prev')}
                   title={t('oversite.sortDesc')}
                 >
-                  {t('oversite.prevTotal')}{sortArrow('prev')}
+                  {matrix.prevYear}{sortArrow('prev')}
                 </th>
                 {colOrder.map(i => (
                   <th
@@ -167,7 +170,7 @@ export function OversiteSuppliersMatrix({
               {sorted.map(s => (
                 <tr key={s.supplier}>
                   <td className="ov-sup-name" title={s.supplier}>{s.supplier}</td>
-                  <td className="cr ov-sup-avg">{fmt(s.avg)}</td>
+                  <td className={`cr ov-sup-avg${avgTone(s.avg, s.prevAvg)}`}>{fmt(s.avg)}</td>
                   <td className="cr ov-sup-avg" title={fmt(s.total)}>{fmtCompact(s.total)}</td>
                   <td className="cr ov-sup-avg" title={prevReady ? fmt(s.prevTotal) : undefined}>
                     {!prevReady ? '…' : s.prevTotal ? fmtCompact(s.prevTotal) : '—'}
@@ -190,7 +193,7 @@ export function OversiteSuppliersMatrix({
             <tfoot>
               <tr>
                 <td className="ov-sup-name">{t('oversite.total')}</td>
-                <td className="cr ov-sup-avg">{fmt(grandAvg)}</td>
+                <td className={`cr ov-sup-avg${avgTone(grandAvg, matrix.grandPrevAvg)}`}>{fmt(grandAvg)}</td>
                 <td className="cr ov-sup-avg" title={fmt(matrix.grandTotal)}>
                   {fmtCompact(matrix.grandTotal)}
                 </td>
@@ -207,7 +210,7 @@ export function OversiteSuppliersMatrix({
           </table>
         </div>
       <div className="ov-supplier-matrix-note">
-        {t('oversite.supplierMatrixNote')} {t('oversite.supplierPrevNote')}
+        {t('oversite.supplierMatrixNote')} {t('oversite.supplierPrevNote', { year: matrix.prevYear })}
         {matrix.inclGrow ? ` ${t('oversite.supplierInclGrow')}` : ''}
       </div>
     </div>

@@ -1851,6 +1851,8 @@ body.preview-mode .dashboard-shell {
 }
 .ov-supplier-matrix td.sup-above { color: var(--grn); }
 .ov-supplier-matrix td.sup-below { color: var(--muted2); }
+.ov-supplier-matrix td.sup-up { color: var(--grn); }
+.ov-supplier-matrix td.sup-down { color: var(--red); }
 .ov-supplier-matrix tfoot td {
   font-weight: 700;
   border-top: 1px solid var(--bdr);

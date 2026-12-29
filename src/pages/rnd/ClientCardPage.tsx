@@ -12,6 +12,7 @@ import { DealsPerRangeView } from '../../components/rnd/DealsPerRangeView'
 import { fetchClientDealsPerRange } from '../../lib/dealsPerRange'
 import { fetchCardFlags } from '../../lib/clientFlags'
 import { MarginNote } from '../../components/rnd/marginShared'
+import { ClientThisMonth } from '../../components/rnd/ClientThisMonth'
 import { useDashboardAccess } from '../../context/DashboardAccessContext'
 import { useAuth } from '../../context/AuthContext'
 import { useDashboardData } from '../../hooks/useDashboardData'
@@ -487,6 +488,7 @@ export function ClientCardPage() {
           ) : null}
 
           <div className="hub-grid">
+            <ClientThisMonth company={company as string} clientId={clientId as string} asUser={asUser} flagged={!!flagsQ.data?.length} oldDebt={clientDebt?.old ?? 0} />
             <Kpi label={t('pc.kpi.netCash12')} value={fmt0(data.sold12 - data.returned12)} note={t('pc.client.soldReturned', { sold: fmt0(data.sold12), ret: fmt0(data.returned12) })} tone="grn" />
             <Kpi
               label={t('pc.kpi.returnRate')}
