@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useLocale } from '../../context/LocaleContext'
-import { fetchClientMonth, summarizeClientMonth } from '../../lib/clientMonth'
+import { fetchClientMonth, stockToShow, summarizeClientMonth, type OverdueItem } from '../../lib/clientMonth'
 import { fmtDate } from '../../lib/dates'
 import { fmt0 } from '../../lib/format'
 
@@ -21,7 +21,7 @@ export function ClientThisMonth({ company, clientId, asUser, flagged, oldDebt }:
     queryFn: () => fetchClientMonth(company, clientId, asUser),
     staleTime: 5 * 60 * 1000,
   })
-  const s = useMemo(() => (q.data ? summarizeClientMonth(q.data) : null), [q.data])
+  const s = useMemo(() => (q.data ? summarizeClientMonth(q.data, company) : null), [q.data, company])
   if (q.isError) return <p className="status-msg hub-span-12">{t('pc.month.failed')}</p>
   if (!q.data || !s) return q.isLoading ? <p className="status-msg hub-span-12">{t('pc.month.loading')}</p> : null
 
@@ -29,6 +29,12 @@ export function ClientThisMonth({ company, clientId, asUser, flagged, oldDebt }:
   const year = Number(q.data.today.slice(0, 4))
   const signed = (v: number) => `${v > 0 ? '+' : ''}${fmt0(v)}`
   const tone = (v: number) => (v < 0 ? { color: 'var(--red)' } : v > 0 ? { color: 'var(--grn)' } : undefined)
+  const stockCell = (i: OverdueItem) => {
+    const v = stockToShow(company, i)
+    if (v.kind === 'own') return <td>{fmt0(v.qty)}</td>
+    if (v.kind === 'mt') return <td>{t('pc.month.mtStock', { n: fmt0(v.qty) })}</td>
+    return <td>—</td>
+  }
   const figures: Array<[string, number]> = [
     [t('pc.month.soFar'), s.cur],
     [t('pc.month.lastYear', { month, y: year - 1 }), s.ly],
@@ -101,7 +107,7 @@ export function ClientThisMonth({ company, clientId, asUser, flagged, oldDebt }:
           {s.overdue.length ? (
             <table className="hub-table">
               <thead>
-                <tr><th>{t('pc.month.item')}</th><th>{t('pc.month.every')}</th><th>{t('pc.month.lastBought')}</th><th>{t('pc.month.perMonth')}</th></tr>
+                <tr><th>{t('pc.month.item')}</th><th>{t('pc.month.every')}</th><th>{t('pc.month.lastBought')}</th><th>{t('pc.month.perMonth')}</th><th>{t('pc.month.stock')}</th></tr>
               </thead>
               <tbody>
                 {s.overdue.map(i => (
@@ -110,11 +116,13 @@ export function ClientThisMonth({ company, clientId, asUser, flagged, oldDebt }:
                     <td>{t('pc.month.days', { n: i.everyDays })}</td>
                     <td>{t('pc.client.daysAgo', { n: i.daysSince })}</td>
                     <td>{fmt0(i.usualMonth)}</td>
+                    {stockCell(i)}
                   </tr>
                 ))}
               </tbody>
             </table>
-          ) : <p className="status-msg">{t('pc.month.noMissing')}</p>}
+          ) : s.outOfStock ? null : <p className="status-msg">{t('pc.month.noMissing')}</p>}
+          {s.outOfStock ? <p className="status-msg">{t('pc.month.outOfStock', { n: s.outOfStock })}</p> : null}
           {s.waiting.length ? (
             <>
               <h4>{t('pc.month.waiting')}</h4>

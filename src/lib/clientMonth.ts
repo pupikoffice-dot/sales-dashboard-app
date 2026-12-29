@@ -23,6 +23,10 @@ export interface ClientMonthItem {
   orderedCash: number
   sentQty: number
   sentCash: number
+  /** Free stock of the card's company, without warehouse 002. */
+  stock?: number
+  /** Pupik cards only: free Monkeytime stock; null when the user may not see Monkeytime. */
+  stockMt?: number | null
 }
 export interface ClientMonthData {
   today: string
@@ -39,7 +43,18 @@ export interface OverdueItem extends ClientMonthItem { everyDays: number; daysSi
 const DAY = 86_400_000
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY)
 
-export function summarizeClientMonth(d: ClientMonthData) {
+export type StockShown = { kind: 'own' | 'mt'; qty: number } | { kind: 'none' | 'unknown' }
+
+/** What to say about an item's stock. "none" only when every warehouse it could ship from is known to be empty. */
+export function stockToShow(company: string, i: { stock?: number; stockMt?: number | null }): StockShown {
+  if (i.stock === undefined) return { kind: 'unknown' }
+  if (i.stock > 0) return { kind: 'own', qty: i.stock }
+  if (company !== 'pupik') return { kind: 'none' }
+  if (i.stockMt == null) return { kind: 'unknown' }
+  return i.stockMt > 0 ? { kind: 'mt', qty: i.stockMt } : { kind: 'none' }
+}
+
+export function summarizeClientMonth(d: ClientMonthData, company: string) {
   const sum = (f: (i: ClientMonthItem) => number) => d.items.reduce((s, i) => s + f(i), 0)
 
   const byBrand = new Map<string, BrandDiff>()
@@ -54,13 +69,17 @@ export function summarizeClientMonth(d: ClientMonthData) {
   }
 
   const overdue: OverdueItem[] = []
+  let outOfStock = 0
   for (const i of d.items) {
     if (i.other || i.curQty > 0 || i.orderedQty > 0 || i.sentQty > 0) continue
     if (i.prevDates < 3 || !i.firstPrev || !i.lastPrev) continue
     const everyDays = Math.round(daysBetween(i.firstPrev, i.lastPrev) / (i.prevDates - 1))
     const daysSince = daysBetween(i.lastPrev, d.today)
     // past its own rhythm, but not so long ago that it simply stopped (the card lists those separately)
-    if (daysSince >= everyDays && daysSince <= Math.max(3 * everyDays, 120)) overdue.push({ ...i, everyDays, daysSince })
+    if (daysSince < everyDays || daysSince > Math.max(3 * everyDays, 120)) continue
+    // only what can be sold today is suggested; an unknown stock stays listed
+    if (stockToShow(company, i).kind === 'none') outOfStock++
+    else overdue.push({ ...i, everyDays, daysSince })
   }
 
   return {
@@ -76,6 +95,7 @@ export function summarizeClientMonth(d: ClientMonthData) {
       .slice(0, 6),
     newItems: d.items.filter(i => !i.other && i.curQty > 0 && i.prevDates === 0).sort((a, b) => b.cur - a.cur).slice(0, 5),
     overdue: overdue.sort((a, b) => b.usualMonth - a.usualMonth).slice(0, 8),
+    outOfStock,
     waiting: d.items.filter(i => !i.other && i.orderedQty > 0).sort((a, b) => b.orderedCash - a.orderedCash).slice(0, 8),
   }
 }
