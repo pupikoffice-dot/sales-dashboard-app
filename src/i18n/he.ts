@@ -621,7 +621,7 @@ export const messages: Record<keyof typeof en, string> = {
   'oversite.supplier': 'ספק',
   'oversite.avg': 'ממוצע',
   'oversite.total': 'סה״כ',
-  'oversite.supplierPrevNote': '{year} = ינואר עד דצמבר {year}. הממוצע בירוק כשהוא מעל הממוצע החודשי של {year}, ובאדום כשהוא מתחתיו.',
+  'oversite.supplierPrevNote': '{year} = ינואר עד דצמבר {year}. הממוצע בירוק כשהוא מעל הממוצע של אותם 12 חודשים שנה אחורה, ובאדום כשהוא מתחתיו.',
   'oversite.supplierInclGrow': 'פופיק כולל את Grow בשתי השנים.',
   'oversite.noSupplierSales': 'אין מכירות ספק בטווח',
   'oversite.supplierMatrixNote': 'מכירות חודשיות לכל ספק (12 חודשים אחרונים) מול הממוצע החודשי של הספק — ירוק = מעל הממוצע, עמום = מתחת.',

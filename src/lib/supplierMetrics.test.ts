@@ -34,6 +34,19 @@ describe('computeSupplierMonthlyMatrix previous year', () => {
     expect(m.suppliers[0].prevTotal).toBe(8700) // Jan - Dec 26
   })
 
+  it('compares the average with the same 12 months a year earlier, not the calendar year', () => {
+    const m = computeSupplierMonthlyMatrix(
+      [row('mt', 2026, 1, 700), row('mt', 2026, 6, 8000), row('mt', 2027, 1, 100), row('mt', 2025, 6, 1100), row('mt', 2025, 1, 999)],
+      'mt',
+      { curYear: 2027, curMonth: 1 },
+    )!
+    // the window Feb 26 - Jan 27 is compared with Feb 25 - Jan 26; the column stays Jan - Dec 26
+    expect(m.suppliers[0].prevTotal).toBe(8700)
+    expect(m.suppliers[0].prevAvg).toBe(150)
+    expect(m.grandPrevAvg).toBe(150)
+    expect(m.prevYears).toEqual([2025, 2026])
+  })
+
   it('counts Grow with Pupik in both years', () => {
     const m = computeSupplierMonthlyMatrix(
       [row('pupik', 2026, 1, 6000), row('grow', 2026, 2, 500), row('pupik', 2025, 1, 2000), row('grow', 2025, 1, 3000)],

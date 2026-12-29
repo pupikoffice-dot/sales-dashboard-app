@@ -31,7 +31,7 @@ export interface SupplierMonthRow {
   avg: number
   /** Sales in the previous calendar year (January to December). */
   prevTotal: number
-  /** That year's monthly average; not shown, it colours `avg`. */
+  /** Monthly average of the same 12 months one year earlier; not shown, it colours `avg`. */
   prevAvg: number
 }
 
@@ -45,7 +45,7 @@ export interface SupplierMonthlyMatrix {
   grandPrevTotal: number
   grandPrevAvg: number
   prevYear: number
-  /** Calendar years the previous-year figures read, so the page can make sure they are downloaded. */
+  /** Calendar years the previous-year total and the average comparison read, so the page can make sure they are downloaded. */
   prevYears: number[]
   /** Grow sales are counted here with Pupik (they moved into Pupik in 2026). */
   inclGrow: boolean
@@ -76,21 +76,32 @@ export function computeSupplierMonthlyMatrix(
   const idx = new Map(months.map((m, i) => [m.ym, i]))
 
   const prevYear = ctx.curYear - 1
+  // the same 12 months one year earlier, for the average comparison: from February on they differ from prevYear
+  const earlier = new Set<string>()
+  const prevYears = new Set<number>([prevYear])
+  for (const m of months) {
+    const [y, mo] = m.ym.split('-').map(Number)
+    earlier.add(`${y - 1}-${mo}`)
+    prevYears.add(y - 1)
+  }
 
   const counted = new Set(withGrow([company]))
   const bySup = new Map<string, number[]>()
   const prevBySup = new Map<string, number>()
+  const earlierBySup = new Map<string, number>()
   let inclGrow = false
   for (const r of companyRows) {
     if (!counted.has(String(r.company))) continue // rep891 sales rows are tagged with the bare company id
     const ym = `${Number(r.year)}-${Number(r.month)}`
     const mi = idx.get(ym)
     const inPrevYear = Number(r.year) === prevYear
-    if (mi === undefined && !inPrevYear) continue
+    const inEarlier = earlier.has(ym)
+    if (mi === undefined && !inPrevYear && !inEarlier) continue
     const sup = String(r.supplier || '(No supplier)')
     if (isHiddenSupplier(sup)) continue // internal/company + Local Sup hidden from supplier tables
     if (r.company !== company) inclGrow = true
-    // a row can belong to both: after December the 12 months reach back into the previous year
+    // a row can belong to several: the windows and the calendar year overlap
+    if (inEarlier) earlierBySup.set(sup, (earlierBySup.get(sup) ?? 0) + (Number(r.cash) || 0))
     if (inPrevYear) prevBySup.set(sup, (prevBySup.get(sup) ?? 0) + (Number(r.cash) || 0))
     if (mi === undefined) continue
     let arr = bySup.get(sup)
@@ -105,7 +116,7 @@ export function computeSupplierMonthlyMatrix(
     .map(([supplier, monthly]) => {
       const total = monthly.reduce((a, b) => a + b, 0)
       const prevTotal = prevBySup.get(supplier) ?? 0
-      return { supplier, monthly, total, avg: total / months.length, prevTotal, prevAvg: prevTotal / 12 }
+      return { supplier, monthly, total, avg: total / months.length, prevTotal, prevAvg: (earlierBySup.get(supplier) ?? 0) / 12 }
     })
     .filter(s => s.total >= SUPPLIER_MIN_TOTAL)
     .sort((a, b) => b.total - a.total)
@@ -122,9 +133,9 @@ export function computeSupplierMonthlyMatrix(
     grandTotal,
     grandAvg: grandTotal / months.length,
     grandPrevTotal,
-    grandPrevAvg: grandPrevTotal / 12,
+    grandPrevAvg: suppliers.reduce((s, sup) => s + sup.prevAvg, 0),
     prevYear,
-    prevYears: [prevYear],
+    prevYears: [...prevYears].sort(),
     inclGrow,
   }
 }
