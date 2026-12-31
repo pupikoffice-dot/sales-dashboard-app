@@ -30,6 +30,12 @@ describe('data reports map', () => {
     }
   })
 
+  it('the Sales page lists only reports whose lines it counts', () => {
+    const sales = DATA_ITEMS.find(i => i.id === 'sales_page')!
+    expect(sales.sources.map(s => s.report)).toEqual(['891', '894', '855'])
+    for (const id of ['854', '887', '888']) expect(itemsForReport(id), id).toEqual([])
+  })
+
   it('the reverse map finds the items of a report', () => {
     expect(itemsForReport('891').length).toBeGreaterThan(3)
     expect(itemsForReport('nope')).toEqual([])
