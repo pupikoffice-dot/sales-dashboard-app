@@ -1,0 +1,31 @@
+-- Goldbug items that showed their code as the supplier name. Names follow the ERP supplier account of each item
+-- (stock and purchase reports, 2026-12-31). An item code with no '-' is its own prefix, so it gets its own row.
+insert into public.supplier_prefix (prefix, supplier_name) values
+('ESTL','Eastlim'),
+('PGR','Playgro'),
+('NZH','Zhongrui'),
+('BEL','Bel'),
+('SHV','Bole'),
+('14351001190OS','Qplay'),
+('14351001390OS','Qplay'),
+('14351001590OS','Qplay'),
+('14351001900OS','Qplay'),
+('15351001190OS','Qplay'),
+('15351001620OS','Qplay'),
+('15351001650OS','Qplay'),
+('15351002110OS','Qplay'),
+('15351002650OS','Qplay'),
+('16383001110OS','Bole'),
+('16383001650OS','Bole'),
+('16383001670OS','Bole'),
+('16386001410OS','Qplay'),
+('17386001060OS','Qplay'),
+('17386001160OS','Qplay'),
+('17386001620OS','Qplay'),
+('17386003160OS','Qplay'),
+('17386003640OS','Qplay'),
+('17386003890OS','Qplay'),
+('17386006160OS','Qplay'),
+('17386006190OS','Qplay'),
+('17386006320OS','Qplay')
+on conflict (prefix) do nothing;
