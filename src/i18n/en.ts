@@ -621,6 +621,8 @@ export const messages = {
   'oversite.total': 'Total',
   'oversite.supplierPrevNote': '{year} = January to December {year}. Avg is green when above the average of the same 12 months a year earlier, red when below.',
   'oversite.supplierInclGrow': 'Pupik includes Grow in both years.',
+  'oversite.supplierSmall': 'Small and inactive suppliers',
+  'oversite.supplierUnassigned': 'Discounts, Local Sup and internal lines',
   'oversite.noSupplierSales': 'No supplier sales in range',
   'oversite.supplierMatrixNote': 'Monthly sales per supplier (last 12 months) vs each supplier’s monthly average — green = above average, dim = below.',
   'oversite.top10Suppliers6m': 'Top 10 suppliers — last 6 months',

@@ -3,7 +3,7 @@ import { withGrow } from './periodMeters'
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** Suppliers below this 12-month sales total are dropped from the Oversight matrix. */
+/** Suppliers below this 12-month sales total get no row of their own in the Oversight matrix. */
 const SUPPLIER_MIN_TOTAL = 5000
 
 /**
@@ -24,8 +24,7 @@ export function isHiddenSupplier(name: string | undefined | null): boolean {
   return HIDDEN_SUPPLIERS.has(String(name ?? '').trim())
 }
 
-export interface SupplierMonthRow {
-  supplier: string
+export interface SupplierFigures {
   monthly: number[]
   total: number
   avg: number
@@ -35,10 +34,18 @@ export interface SupplierMonthRow {
   prevAvg: number
 }
 
+export interface SupplierMonthRow extends SupplierFigures {
+  supplier: string
+}
+
 export interface SupplierMonthlyMatrix {
   months: { ym: string; label: string; isCurrent: boolean }[]
   suppliers: SupplierMonthRow[]
-  /** Per-month totals across all suppliers (same length as months). */
+  /** Suppliers without a row of their own: under the minimum over the 12 months, or with no sales in them. */
+  smallRow: SupplierFigures
+  /** Sales not tied to a supplier: the hidden buckets (discounts and other company codes, Local Sup, no supplier). */
+  unassignedRow: SupplierFigures
+  /** Per-month totals of all sales: the supplier rows and the two rows above (same length as months). */
   monthTotals: number[]
   grandTotal: number
   grandAvg: number
@@ -98,7 +105,6 @@ export function computeSupplierMonthlyMatrix(
     const inEarlier = earlier.has(ym)
     if (mi === undefined && !inPrevYear && !inEarlier) continue
     const sup = String(r.supplier || '(No supplier)')
-    if (isHiddenSupplier(sup)) continue // internal/company + Local Sup hidden from supplier tables
     if (r.company !== company) inclGrow = true
     // a row can belong to several: the windows and the calendar year overlap
     if (inEarlier) earlierBySup.set(sup, (earlierBySup.get(sup) ?? 0) + (Number(r.cash) || 0))
@@ -112,28 +118,39 @@ export function computeSupplierMonthlyMatrix(
     arr[mi] += Number(r.cash) || 0
   }
 
-  const suppliers = [...bySup.entries()]
-    .map(([supplier, monthly]) => {
-      const total = monthly.reduce((a, b) => a + b, 0)
-      const prevTotal = prevBySup.get(supplier) ?? 0
-      return { supplier, monthly, total, avg: total / months.length, prevTotal, prevAvg: (earlierBySup.get(supplier) ?? 0) / 12 }
-    })
-    .filter(s => s.total >= SUPPLIER_MIN_TOTAL)
-    .sort((a, b) => b.total - a.total)
+  // every supplier seen in any of the periods, so that nothing drops out of the totals
+  const names = new Set([...bySup.keys(), ...prevBySup.keys(), ...earlierBySup.keys()])
+  if (!names.size) return null
 
-  if (!suppliers.length) return null
-
-  const monthTotals = months.map((_, i) => suppliers.reduce((s, sup) => s + sup.monthly[i], 0))
-  const grandTotal = monthTotals.reduce((a, b) => a + b, 0)
-  const grandPrevTotal = suppliers.reduce((s, sup) => s + sup.prevTotal, 0)
+  const all: SupplierMonthRow[] = [...names].map(supplier => {
+    const monthly = bySup.get(supplier) ?? months.map(() => 0)
+    const total = monthly.reduce((a, b) => a + b, 0)
+    const prevTotal = prevBySup.get(supplier) ?? 0
+    return { supplier, monthly, total, avg: total / months.length, prevTotal, prevAvg: (earlierBySup.get(supplier) ?? 0) / 12 }
+  })
+  const hasOwnRow = (s: SupplierMonthRow) => !isHiddenSupplier(s.supplier) && s.total >= SUPPLIER_MIN_TOTAL
+  const suppliers = all.filter(hasOwnRow).sort((a, b) => b.total - a.total)
+  const sum = (list: SupplierFigures[]): SupplierFigures => ({
+    monthly: months.map((_, i) => list.reduce((s, x) => s + x.monthly[i], 0)),
+    total: list.reduce((s, x) => s + x.total, 0),
+    avg: list.reduce((s, x) => s + x.avg, 0),
+    prevTotal: list.reduce((s, x) => s + x.prevTotal, 0),
+    prevAvg: list.reduce((s, x) => s + x.prevAvg, 0),
+  })
+  const grand = sum(all)
+  const monthTotals = grand.monthly
+  const grandTotal = grand.total
+  const grandPrevTotal = grand.prevTotal
   return {
     months,
     suppliers,
+    smallRow: sum(all.filter(s => !isHiddenSupplier(s.supplier) && s.total < SUPPLIER_MIN_TOTAL)),
+    unassignedRow: sum(all.filter(s => isHiddenSupplier(s.supplier))),
     monthTotals,
     grandTotal,
     grandAvg: grandTotal / months.length,
     grandPrevTotal,
-    grandPrevAvg: suppliers.reduce((s, sup) => s + sup.prevAvg, 0),
+    grandPrevAvg: grand.prevAvg,
     prevYear,
     prevYears: [...prevYears].sort(),
     inclGrow,

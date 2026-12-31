@@ -1857,6 +1857,13 @@ body.preview-mode .dashboard-shell {
   font-weight: 700;
   border-top: 1px solid var(--bdr);
 }
+.ov-supplier-matrix tr.ov-sup-rest td {
+  font-weight: 400;
+  color: var(--muted);
+}
+.ov-supplier-matrix tr.ov-sup-rest .ov-sup-name {
+  white-space: normal;
+}
 .ov-supplier-matrix-note {
   margin-top: 6px;
   font-size: 0.66rem;

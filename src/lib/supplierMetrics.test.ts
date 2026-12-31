@@ -69,3 +69,47 @@ describe('computeSupplierMonthlyMatrix previous year', () => {
     expect(m.inclGrow).toBe(false)
   })
 })
+
+describe('computeSupplierMonthlyMatrix totals equal real sales', () => {
+  const rows = [
+    row('mt', 2026, 12, 9000),
+    row('mt', 2025, 12, 100),
+    row('mt', 2026, 12, -700, 'Monkeytime'), // number-only codes: discounts
+    row('mt', 2026, 11, 300, 'Local Sup'),
+    row('mt', 2025, 11, 50, '(No supplier)'),
+    row('mt', 2026, 12, 400, 'Tiny'), // under 5,000 in 12 months
+    row('mt', 2025, 12, 80, 'Tiny'),
+    row('mt', 2025, 5, 6000, 'Gone'), // sold last year only
+  ]
+  const m = computeSupplierMonthlyMatrix(rows, 'mt', ctx)!
+
+  it('keeps the supplier rows as they were', () => {
+    expect(m.suppliers.map(s => s.supplier)).toEqual(['Funko'])
+  })
+
+  it('puts the rest into two rows', () => {
+    expect(m.smallRow.total).toBe(400)
+    expect(m.smallRow.monthly[11]).toBe(400)
+    expect(m.smallRow.prevTotal).toBe(6080)
+    expect(m.unassignedRow.total).toBe(-400)
+    expect(m.unassignedRow.monthly.slice(10)).toEqual([300, -700])
+    expect(m.unassignedRow.prevTotal).toBe(50)
+  })
+
+  it('totals every counted sale, this year and the previous one', () => {
+    expect(m.monthTotals.slice(10)).toEqual([300, 8700])
+    expect(m.grandTotal).toBe(9000)
+    expect(m.grandPrevTotal).toBe(6230)
+    expect(m.grandPrevAvg).toBeCloseTo(6230 / 12)
+  })
+
+  it('still shows the totals when no supplier reaches 5,000', () => {
+    const small = computeSupplierMonthlyMatrix([row('mt', 2026, 12, 400, 'Tiny')], 'mt', ctx)!
+    expect(small.suppliers).toEqual([])
+    expect(small.grandTotal).toBe(400)
+  })
+
+  it('returns nothing without sales', () => {
+    expect(computeSupplierMonthlyMatrix([], 'mt', ctx)).toBeNull()
+  })
+})

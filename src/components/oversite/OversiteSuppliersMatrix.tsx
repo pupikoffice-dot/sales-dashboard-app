@@ -50,7 +50,8 @@ export function OversiteSuppliersMatrix({
       .sort((a, b) => b.sum - a.sum)
     const top = ranked.slice(0, TOP_N)
     const monthTotals = matrix.monthTotals.slice(offset)
-    const max = Math.max(...monthTotals, 1)
+    // the named suppliers can exceed a month's total, because discounts are negative
+    const max = Math.max(...monthTotals, ...months.map((_, i) => top.reduce((a, s) => a + Math.max(s.tail[i], 0), 0)), 1)
     const rows = months.map((m, i) => {
       const segs = top
         .map((s, ci) => ({ supplier: s.supplier, ci, value: s.tail[i] }))
@@ -78,6 +79,12 @@ export function OversiteSuppliersMatrix({
   // the average against the previous year's: no colour while that year is loading or has no sales
   const avgTone = (avg: number, prevAvg: number) =>
     !prevReady || !prevAvg ? '' : avg > prevAvg ? ' sup-up' : avg < prevAvg ? ' sup-down' : ''
+
+  // sales that have no supplier row, shown so that the Total row equals real sales
+  const restRows = [
+    { key: 'small', label: t('oversite.supplierSmall'), row: matrix.smallRow },
+    { key: 'unassigned', label: t('oversite.supplierUnassigned'), row: matrix.unassignedRow },
+  ].filter(x => x.row.prevTotal || x.row.monthly.some(v => v))
 
   return (
     <div className="ov-supplier-matrix">
@@ -191,6 +198,21 @@ export function OversiteSuppliersMatrix({
               ))}
             </tbody>
             <tfoot>
+              {restRows.map(({ key, label, row }) => (
+                <tr key={key} className="ov-sup-rest">
+                  <td className="ov-sup-name" title={label}>{label}</td>
+                  <td className="cr ov-sup-avg">{fmt(row.avg)}</td>
+                  <td className="cr ov-sup-avg" title={fmt(row.total)}>{fmtCompact(row.total)}</td>
+                  <td className="cr ov-sup-avg" title={prevReady ? fmt(row.prevTotal) : undefined}>
+                    {!prevReady ? '…' : row.prevTotal ? fmtCompact(row.prevTotal) : '—'}
+                  </td>
+                  {colOrder.map(i => (
+                    <td key={months[i].ym} className={`cr${months[i].isCurrent ? ' ov-sup-cur' : ''}`}>
+                      {row.monthly[i] ? fmt(row.monthly[i]) : '—'}
+                    </td>
+                  ))}
+                </tr>
+              ))}
               <tr>
                 <td className="ov-sup-name">{t('oversite.total')}</td>
                 <td className={`cr ov-sup-avg${avgTone(grandAvg, matrix.grandPrevAvg)}`}>{fmt(grandAvg)}</td>
