@@ -75,7 +75,9 @@ function ProtectedApp() {
         <Route path="debt" element={<RequireModule moduleId="debt"><PlaceholderModulePage title="Open Debt" /></RequireModule>} />
         <Route path="stock-alerts" element={<RequireModule moduleId="stock_alerts"><PlaceholderModulePage title="Stock Alerts" /></RequireModule>} />
         <Route path="stock" element={<RequireModule moduleId="stock"><StockPage /></RequireModule>} />
-        <Route path="items" element={<RequireModule moduleId="items_index"><ItemsIndexPage /></RequireModule>} />
+        <Route path="items" element={<RequireModule moduleId="items_index"><ItemsIndexPage page="index" /></RequireModule>} />
+        <Route path="items/category-control" element={<RequireModule moduleId="items_index"><ItemsIndexPage page="control" /></RequireModule>} />
+        <Route path="items/no-category" element={<RequireModule moduleId="items_index"><ItemsIndexPage page="nocat" /></RequireModule>} />
         <Route path="stock-brand" element={<RequireModule moduleId="stock_brand"><StockBrandPage /></RequireModule>} />
         <Route path="stock-history" element={<RequireModule moduleId="stock_history"><StockHistoryPage /></RequireModule>} />
         <Route path="rnd/monthly" element={<RequireModule moduleId="rnd_monthly"><MonthlyDataPage /></RequireModule>} />

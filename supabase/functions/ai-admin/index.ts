@@ -1,10 +1,12 @@
 // ai-admin: helper for the AI settings page (super admins only).
 //   {action:'status'}            -> which providers have their API key secret set (true/false only; keys are never returned)
 //   {action:'test', model_id:N}  -> sends a one-line test question to that model and reports answer, tokens, cost and time
+//   {action:'voice_sample', model_id:N, voice, lang} -> a short spoken sentence in that voice (nothing is saved)
 // The caller's own login decides access: settings are read with the caller's token (row-level security),
 // and only the usage log row is written with the server key.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { callModel, costUsd } from '../_shared/ai/call.ts'
+import { speechCost, toBase64, voiceSample } from '../_shared/ai/speech.ts'
 import { AiError, type ModelRow, type ProviderRow } from '../_shared/ai/types.ts'
 
 const cors = {
@@ -27,7 +29,7 @@ Deno.serve(async (req: Request) => {
   const { data: isSuper, error: saErr } = await userDb.rpc('is_super_admin')
   if (saErr || isSuper !== true) return json({ error: 'super admins only' }, 403)
 
-  let body: { action?: string; model_id?: number }
+  let body: { action?: string; model_id?: number; voice?: string; lang?: string }
   try { body = await req.json() } catch { return json({ error: 'invalid JSON' }, 400) }
 
   const provQ = await userDb.from('ai_providers').select('id, label, kind, base_url, key_secret_name, data_in_china, enabled')
@@ -70,6 +72,32 @@ Deno.serve(async (req: Request) => {
       tokens_in: usage.tokensIn, tokens_out: usage.tokensOut, cost_usd: cost, ok, error,
     })
     return json({ ...result, tokens_in: usage.tokensIn, tokens_out: usage.tokensOut, cost_usd: cost, ms: Date.now() - t0 })
+  }
+
+  if (body.action === 'voice_sample') {
+    const modelQ = await userDb.from('ai_models').select('*').eq('id', body.model_id ?? -1).maybeSingle()
+    if (modelQ.error) return json({ error: modelQ.error.message }, 500)
+    const model = modelQ.data as ModelRow | null
+    if (!model || model.role !== 'speech') return json({ error: 'speech model not found' }, 404)
+    const provider = providers.find(p => p.id === model.provider_id)
+    if (!provider) return json({ error: 'provider not found' }, 404)
+
+    const t0 = Date.now()
+    let audio = '', cost = 0, error: string | null = null
+    try {
+      const r = await voiceSample({ provider, model }, String(body.voice ?? ''), body.lang === 'en' ? 'en' : 'he',
+        { fetch: (u, i) => fetch(u, i), getKey: n => Deno.env.get(n) })
+      audio = toBase64(r.bytes)
+      cost = speechCost(model, r.seconds)
+    } catch (e) {
+      error = e instanceof AiError ? e.message : String(e)
+    }
+    const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    await admin.from('ai_usage').insert({
+      user_id: userData.user.id, purpose: 'test', role: model.role, provider_id: provider.id, model: model.model,
+      tokens_in: 0, tokens_out: 0, cost_usd: cost, ok: !error, error: error?.slice(0, 300) ?? null, ms: Date.now() - t0,
+    })
+    return error ? json({ error }, 502) : json({ audio, audio_mime: 'audio/mpeg' })
   }
 
   return json({ error: 'unknown action' }, 400)

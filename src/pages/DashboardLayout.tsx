@@ -165,30 +165,80 @@ export function DashboardLayout() {
     NAV_EXTRAS.filter(
       x =>
         x.section === section &&
-        !hiddenNav.has(sidebarNavHideId(x.id)) &&
+        !hiddenNav.has(sidebarNavHideId(x.follows ?? x.id)) &&
         !(x.hideKey && hiddenNav.has(x.hideKey)) &&
-        (x.superAdminOnly ? effectiveIsSuperAdmin : canShowModule(access, x.id as DashboardModuleId, effectiveIsSuperAdmin)),
+        (x.superAdminOnly ? effectiveIsSuperAdmin : canShowModule(access, (x.follows ?? x.id) as DashboardModuleId, effectiveIsSuperAdmin)),
     )
-  const opsItems = [
-    ...visibleOps.map(m => ({ id: m.id as string, path: m.path })),
-    ...extraVisible('operations').map(x => ({ id: x.id, path: x.path })),
-  ]
-  // R&D sidebar: plain buttons plus group tabs (one button that opens a dropdown of its pages). A group appears at the place of
-  // its first visible page and only when it has at least one visible page.
-  type RndEntry = { id: string; path: string; children?: { id: string; path: string }[] }
-  const rndItems: RndEntry[] = []
-  for (const x of extraVisible('rnd')) {
-    if (!x.group) { rndItems.push({ id: x.id, path: x.path }); continue }
-    let g = rndItems.find(e => e.id === x.group)
-    if (!g) { g = { id: x.group, path: x.path, children: [] }; rndItems.push(g) }
-    g.children!.push({ id: x.id, path: x.path })
+  // Sidebar sections: plain buttons plus group tabs (one button that opens a dropdown of its pages). A group appears at the
+  // place of its first visible page and only when it has at least one visible page.
+  type NavEntry = { id: string; path: string; children?: { id: string; path: string }[] }
+  const grouped = (list: { id: string; path: string; group?: string }[]) => {
+    const out: NavEntry[] = []
+    for (const x of list) {
+      if (!x.group) { out.push({ id: x.id, path: x.path }); continue }
+      let g = out.find(e => e.id === x.group)
+      if (!g) { g = { id: x.group, path: x.path, children: [] }; out.push(g) }
+      g.children!.push({ id: x.id, path: x.path })
+    }
+    return out
   }
+  const opsItems = grouped([...visibleOps.map(m => ({ id: m.id as string, path: m.path })), ...extraVisible('operations')])
+  const rndItems = grouped(extraVisible('rnd'))
   const rowCount = allRows.length
   const debtCount = debtRows.length
 
   function refreshData() {
     requestFullDashboardReload() // the Refresh button always downloads for real
     queryClient.invalidateQueries({ queryKey: ['dashboard-data'] })
+  }
+
+  const renderNavEntry = (m: NavEntry) => {
+    if (!m.children) {
+      return (
+        <NavLink
+          key={m.id}
+          to={m.path}
+          onClick={() => setSidebarOpen(false)}
+          title={rail ? navLabel(locale, m.id) : undefined}
+          className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
+        >
+          <NavIcon id={m.id} />
+          <span className="nav-txt">{navLabel(locale, m.id)}</span>
+        </NavLink>
+      )
+    }
+    const inside = m.children.some(c => location.pathname === c.path || location.pathname.startsWith(`${c.path}/`))
+    const open = openGroups[m.id] ?? inside
+    return (
+      <div key={m.id}>
+        <button
+          type="button"
+          className={`nav-btn nav-grp${inside ? ' active' : ''}`}
+          aria-expanded={open}
+          title={rail ? navLabel(locale, m.id) : undefined}
+          onClick={() => setOpenGroups(prev => ({ ...prev, [m.id]: !open }))}
+          style={{ width: '100%', textAlign: 'start' }}
+        >
+          <NavIcon id={m.id} />
+          <span className="nav-txt">{navLabel(locale, m.id)}</span>
+          <span className="nav-txt" aria-hidden="true" style={{ marginInlineStart: 'auto' }}>{open ? '▾' : '▸'}</span>
+        </button>
+        {open && m.children.map(c => (
+          <NavLink
+            key={c.id}
+            to={c.path}
+            end
+            onClick={() => setSidebarOpen(false)}
+            title={rail ? navLabel(locale, c.id) : undefined}
+            className={({ isActive }) => `nav-btn nav-sub${isActive ? ' active' : ''}`}
+            style={rail ? undefined : { paddingInlineStart: 28 }}
+          >
+            <NavIcon id={c.id} />
+            <span className="nav-txt">{navLabel(locale, c.id)}</span>
+          </NavLink>
+        ))}
+      </div>
+    )
   }
 
   const sidebar = (
@@ -227,53 +277,7 @@ export function DashboardLayout() {
             <div className="sidebar-label" style={{ marginTop: 8 }}>
               {t('nav.rnd')}
             </div>
-            {rndItems.map(m => {
-              if (!m.children) {
-                return (
-                  <NavLink
-                    key={m.id}
-                    to={m.path}
-                    onClick={() => setSidebarOpen(false)}
-                    title={rail ? navLabel(locale, m.id) : undefined}
-                    className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
-                  >
-                    <NavIcon id={m.id} />
-                    <span className="nav-txt">{navLabel(locale, m.id)}</span>
-                  </NavLink>
-                )
-              }
-              const inside = m.children.some(c => location.pathname === c.path || location.pathname.startsWith(`${c.path}/`))
-              const open = openGroups[m.id] ?? inside
-              return (
-                <div key={m.id}>
-                  <button
-                    type="button"
-                    className={`nav-btn nav-grp${inside ? ' active' : ''}`}
-                    aria-expanded={open}
-                    title={rail ? navLabel(locale, m.id) : undefined}
-                    onClick={() => setOpenGroups(prev => ({ ...prev, [m.id]: !open }))}
-                    style={{ width: '100%', textAlign: 'start' }}
-                  >
-                    <NavIcon id={m.id} />
-                    <span className="nav-txt">{navLabel(locale, m.id)}</span>
-                    <span className="nav-txt" aria-hidden="true" style={{ marginInlineStart: 'auto' }}>{open ? '▾' : '▸'}</span>
-                  </button>
-                  {open && m.children.map(c => (
-                    <NavLink
-                      key={c.id}
-                      to={c.path}
-                      onClick={() => setSidebarOpen(false)}
-                      title={rail ? navLabel(locale, c.id) : undefined}
-                      className={({ isActive }) => `nav-btn nav-sub${isActive ? ' active' : ''}`}
-                      style={rail ? undefined : { paddingInlineStart: 28 }}
-                    >
-                      <NavIcon id={c.id} />
-                      <span className="nav-txt">{navLabel(locale, c.id)}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              )
-            })}
+            {rndItems.map(renderNavEntry)}
           </>
         )}
         {opsItems.length > 0 && (
@@ -281,18 +285,7 @@ export function DashboardLayout() {
             <div className="sidebar-label" style={{ marginTop: 8 }}>
               {t('nav.operations')}
             </div>
-            {opsItems.map(m => (
-              <NavLink
-                key={m.id}
-                to={m.path}
-                onClick={() => setSidebarOpen(false)}
-                title={rail ? navLabel(locale, m.id) : undefined}
-                className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
-              >
-                <NavIcon id={m.id} />
-                <span className="nav-txt">{navLabel(locale, m.id)}</span>
-              </NavLink>
-            ))}
+            {opsItems.map(renderNavEntry)}
           </>
         )}
         {showAssistant && (
@@ -633,6 +626,9 @@ const NAV_ICONS: Record<string, string> = {
   rnd_yearly: '📅',
   rnd_year: '🗓',
   grp_expenses: '💰',
+  grp_items: '🗂',
+  items_category: '🏷',
+  items_nocat: '❔',
   rnd_grp_cards: '🗂',
   rnd_grp_import: '🚢',
   ai_assistant: '✎',

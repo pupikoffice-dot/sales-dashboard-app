@@ -101,6 +101,12 @@ export async function testModel(modelId: number): Promise<TestResult> {
   return aiAdmin<TestResult>({ action: 'test', model_id: modelId })
 }
 
+/** A short sentence spoken in that voice, as a playable data URL. Saves nothing. */
+export async function voiceSampleUrl(modelId: number, voice: string, lang: 'he' | 'en'): Promise<string> {
+  const r = await aiAdmin<{ audio: string; audio_mime: string }>({ action: 'voice_sample', model_id: modelId, voice, lang })
+  return `data:${r.audio_mime};base64,${r.audio}`
+}
+
 // ---- Weekly price check (suggestions only; nothing changes until a super admin applies one) ----
 export interface PriceSuggestion {
   id: number; kind: 'change' | 'cheaper' | 'unmatched'; model_id: number

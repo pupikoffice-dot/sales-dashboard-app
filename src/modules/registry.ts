@@ -49,7 +49,7 @@ export const MODULE_REGISTRY: ModuleDef[] = [
 
 /**
  * Sidebar buttons that are not grantable modules (they do not appear as permission checkboxes).
- *  - follows: legacy; every page is now its own module id, so this is no longer used
+ *  - follows: a page that has no grant of its own and opens with another module's grant (and is hidden with it)
  *  - hideKey: legacy Filter-panel hide key that still hides it (kept so existing per-user settings keep working)
  *  - superAdminOnly: super admin only (honours "View as")
  */
@@ -68,7 +68,10 @@ export interface NavExtra {
 export const NAV_EXTRAS: NavExtra[] = [
   { id: 'stock_brand', label: 'Stock by brand', path: '/stock-brand', section: 'operations' },
   { id: 'stock_history', label: 'Stock history', path: '/stock-history', section: 'operations' },
-  { id: 'items_index', label: 'Items', path: '/items', section: 'operations', hideKey: 'date.items' },
+  // Items group: one grant (items_index) opens all three pages.
+  { id: 'items_index', label: 'Items index', path: '/items', section: 'operations', hideKey: 'date.items', group: 'grp_items' },
+  { id: 'items_category', label: 'Category control', path: '/items/category-control', section: 'operations', follows: 'items_index', hideKey: 'date.items', group: 'grp_items' },
+  { id: 'items_nocat', label: 'In stock, no category', path: '/items/no-category', section: 'operations', follows: 'items_index', hideKey: 'date.items', group: 'grp_items' },
   { id: 'rnd_monthly', label: 'Monthly data', path: '/rnd/monthly', section: 'rnd' },
   { id: 'rnd_yearly', label: 'Multi-year data', path: '/rnd/yearly', section: 'rnd' },
   { id: 'rnd_year', label: 'Yearly data', path: '/rnd/year', section: 'rnd' },
@@ -90,6 +93,7 @@ export const NAV_EXTRAS: NavExtra[] = [
  */
 export interface NavGroup { id: string; section: NavSection }
 export const NAV_GROUPS: NavGroup[] = [
+  { id: 'grp_items', section: 'operations' },
   { id: 'grp_expenses', section: 'rnd' }, // super admin only: all its pages are
   { id: 'rnd_grp_cards', section: 'rnd' },
   { id: 'rnd_grp_import', section: 'rnd' },

@@ -1,10 +1,10 @@
-import { ItemsIndexView } from '../components/sales/ItemsIndexView'
+import { ItemsIndexView, type ItemsPage } from '../components/sales/ItemsIndexView'
 import { useDashboardAccess } from '../context/DashboardAccessContext'
 import { useDashboardFilters } from '../context/DashboardFiltersContext'
 import { useLocale } from '../context/LocaleContext'
 
-/** Items index — active items (REP103 column I) with REP907 data and WMS stock. Opened from FILTER → Items. */
-export function ItemsIndexPage() {
+/** Items index — active items (REP103 column I) with REP907 data and WMS stock. Sidebar: Operations → Items (three pages). */
+export function ItemsIndexPage({ page }: { page: ItemsPage }) {
   const f = useDashboardFilters()
   const { access } = useDashboardAccess()
   const { t } = useLocale()
@@ -19,5 +19,5 @@ export function ItemsIndexPage() {
     )
   }
 
-  return <ItemsIndexView initialCompany={f.company && access?.companies.includes(f.company) ? f.company : null} />
+  return <ItemsIndexView key={page} page={page} initialCompany={f.company && access?.companies.includes(f.company) ? f.company : null} />
 }

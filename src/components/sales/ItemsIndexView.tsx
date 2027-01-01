@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { SortableTh } from './SortableTh'
 import { ItemCostTip } from '../rnd/ItemCostTip'
 import { SalesReportUiProvider, useSalesReportUi } from '../../context/SalesReportUiContext'
@@ -23,17 +24,20 @@ import { buttonCounts } from '../../lib/categoryRules'
 import { useCategoryRules } from './categoryRules/useCategoryRules'
 import type { LogicalCompany } from '../../types/dashboard'
 
+export type ItemsPage = 'index' | 'control' | 'nocat'
+
 interface ItemsIndexViewProps {
+  page: ItemsPage
   /** Company chosen in the sidebar (the page opens on it); the user can switch to others or "All". */
   initialCompany: LogicalCompany | null
 }
 
 const HIDDEN_COMPANIES: string[] = ['grow']
 
-function ItemsIndexContent({ initialCompany }: ItemsIndexViewProps) {
+function ItemsIndexContent({ page, initialCompany }: ItemsIndexViewProps) {
   const { searchQuery, setSearchQuery } = useSalesReportUi()
   const { t } = useLocale()
-  const raw = useQuery({ queryKey: ['item-index'], queryFn: fetchItemIndex, staleTime: 30 * 60 * 1000 })
+  const raw = useQuery({ queryKey: ['item-index'], queryFn: fetchItemIndex, enabled: page === 'index', staleTime: 30 * 60 * 1000 })
   const { access } = useDashboardAccess()
   const { isPreviewing, effectiveIsSuperAdmin } = usePreview()
   // "View as user": the fetch used the admin's session, so cut it down to the previewed user's access.
@@ -44,7 +48,6 @@ function ItemsIndexContent({ initialCompany }: ItemsIndexViewProps) {
   }, [raw.data, isPreviewing, effectiveIsSuperAdmin, access])
   const q = { isLoading: raw.isLoading, error: raw.error, data }
   const [company, setCompany] = useState<LogicalCompany | 'all'>(initialCompany && !HIDDEN_COMPANIES.includes(initialCompany) ? initialCompany : 'all')
-  const [mode, setMode] = useState<'index' | 'nocat' | 'control'>('index')
   const cc = useCategoryControl()
   const ccRules = useCategoryRules()
   const ccCounts = cc.data ? buttonCounts(cc.data, ccRules.data, company) : null
@@ -73,7 +76,7 @@ function ItemsIndexContent({ initialCompany }: ItemsIndexViewProps) {
     [q.data, company, searchQuery],
   )
 
-  if (mode === 'control') {
+  if (page === 'control') {
     const cos = [
       ...new Set([
         ...[...(cc.data?.toDecide ?? []), ...(cc.data?.restore ?? []), ...(cc.data?.pending ?? [])].map(r => r.co),
@@ -87,9 +90,6 @@ function ItemsIndexContent({ initialCompany }: ItemsIndexViewProps) {
             {t('items.view')}: <b>{t('cc.title')}</b>
           </span>
           <div className="sbar-actions">
-            <button type="button" className="sbar-search" onClick={() => setMode('index')}>
-              ← {t('items.backToIndex')}
-            </button>
             <select
               className="sbar-search"
               value={company}
@@ -117,7 +117,7 @@ function ItemsIndexContent({ initialCompany }: ItemsIndexViewProps) {
     )
   }
 
-  if (mode === 'nocat') {
+  if (page === 'nocat') {
     const cos = [...new Set(nocat.map(r => r.co))].sort()
     return (
       <div>
@@ -132,9 +132,6 @@ function ItemsIndexContent({ initialCompany }: ItemsIndexViewProps) {
             WMS Qty: <b className="accent2">{fmt0(nocatVisible.reduce((s, r) => s + r.wms, 0))}</b>
           </span>
           <div className="sbar-actions">
-            <button type="button" className="sbar-search" onClick={() => setMode('index')}>
-              ← Items index
-            </button>
             <select
               className="sbar-search"
               value={company}
@@ -244,18 +241,18 @@ function ItemsIndexContent({ initialCompany }: ItemsIndexViewProps) {
           WMS Qty: <b className="accent2">{fmt0(totalWms)}</b>
         </span>
         <div className="sbar-actions">
-          <button type="button" className="sbar-search" onClick={() => setMode('nocat')}>
+          <Link className="sbar-search" style={{ textDecoration: 'none' }} to="/items/no-category">
             In stock, no category
             {nocatRaw.data
               ? ` (${[...new Set(nocat.map(r => r.co))].sort().map(c => `${companyLabel(c)} ${fmt0(nocat.filter(r => r.co === c).length)}`).join(' · ')})`
               : ''}
-          </button>
-          <button type="button" className="sbar-search" onClick={() => setMode('control')}>
+          </Link>
+          <Link className="sbar-search" style={{ textDecoration: 'none' }} to="/items/category-control">
             {t('cc.tab.button')}
             {ccCounts && (ccCounts.toDecide || ccCounts.restore || ccCounts.held)
               ? ` (${fmt0(ccCounts.toDecide)} · ${fmt0(ccCounts.restore)}${ccCounts.held ? ' !' : ''})`
               : ''}
-          </button>
+          </Link>
           <select
             className="sbar-search"
             value={company}

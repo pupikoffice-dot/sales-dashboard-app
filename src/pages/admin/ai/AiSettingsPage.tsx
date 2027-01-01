@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocale } from '../../../context/LocaleContext'
 import {
   addModel, deleteModel, fetchKeyStatus, fetchLimits, fetchModels, fetchProviders, fetchUsageMonth, makeDefault,
-  saveLimits, setProviderEnabled, testModel, updateModel,
+  saveLimits, setProviderEnabled, testModel, updateModel, voiceSampleUrl,
   type AiLimits, type ModelInfo, type ModelPatch, type ModelRole, type ProviderInfo, type TestResult,
 } from '../../../lib/aiSettingsApi'
+import { SPEECH_VOICES } from '../../../../supabase/functions/_shared/ai/speech.ts'
 import { PriceCheckSection } from './PriceCheckSection'
 import type { MessageKey } from '../../../i18n/types'
 
@@ -156,6 +157,7 @@ function ModelSection({ role, models, providers, runnable, busy, run }: {
           <thead><tr className="text-gray-500">
             {(isAudio(role) ? ['on', 'default', 'provider', 'model', 'pricePerMinute', 'order'] as const : ['on', 'default', 'provider', 'model', 'priceIn', 'priceOut', 'maxTokens', 'order', 'test'] as const).map(c =>
               <th key={c} style={{ textAlign: 'start' }}>{t(`aiSettings.col.${c}` as MessageKey)}</th>)}
+            {role === 'speech' && <th style={{ textAlign: 'start' }}>{t('aiSettings.col.voice')}</th>}
             <th />
           </tr></thead>
           <tbody>
@@ -207,6 +209,7 @@ function ModelRowView({ m, provider, runnable, busy, run }: { m: ModelInfo; prov
           </div>
         )}
       </td>}
+      {m.role === 'speech' && <td className="pr-2 py-1" style={{ minWidth: 220 }}><VoicePicker m={m} busy={busy} onSave={voice => save({ options: { ...m.options, voice } })} /></td>}
       <td className="py-1">
         <button type="button" className="text-xs" style={{ color: RED }} disabled={busy || m.is_default}
           onClick={() => { if (window.confirm(t('aiSettings.deleteConfirm', { model: m.model }))) run(() => deleteModel(m.id)) }}>
@@ -214,6 +217,46 @@ function ModelRowView({ m, provider, runnable, busy, run }: { m: ModelInfo; prov
         </button>
       </td>
     </tr>
+  )
+}
+
+/** Choose the spoken voice: listen to any voice first, then save. Saving applies to everyone. */
+function VoicePicker({ m, busy, onSave }: { m: ModelInfo; busy: boolean; onSave: (voice: string) => void }) {
+  const { t } = useLocale()
+  const saved = String((m.options as { voice?: string } | null)?.voice || 'coral')
+  const [voice, setVoice] = useState(saved)
+  const [playing, setPlaying] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => setVoice(saved), [saved])
+  const voices: string[] = [...SPEECH_VOICES]
+  if (!voices.includes(saved)) voices.push(saved)
+
+  async function listen(lang: 'he' | 'en') {
+    setPlaying(true); setError(null)
+    // created inside the click so phone browsers allow it to play after the wait
+    const audio = new Audio()
+    try {
+      audio.src = await voiceSampleUrl(m.id, voice, lang)
+      await audio.play()
+    } catch (e) { setError(errText(e)) }
+    finally { setPlaying(false) }
+  }
+
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-1">
+        <select className="sbar-search" dir="ltr" value={voice} disabled={busy} onChange={e => setVoice(e.target.value)} aria-label={t('aiSettings.col.voice')}>
+          {voices.map(v => <option key={v} value={v}>{v}</option>)}
+        </select>
+        {(['he', 'en'] as const).map(l => (
+          <button key={l} type="button" className="chip" disabled={playing} onClick={() => void listen(l)}>
+            {t(l === 'he' ? 'aiSettings.voice.listenHe' : 'aiSettings.voice.listenEn')}
+          </button>
+        ))}
+        {voice !== saved && <button type="button" className="chip active" disabled={busy} onClick={() => onSave(voice)}>{t('aiSettings.save')}</button>}
+      </div>
+      {error && <div className="text-xs" style={{ color: RED, maxWidth: 260 }}>{error}</div>}
+    </div>
   )
 }
 

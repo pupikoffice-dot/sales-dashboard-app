@@ -57,6 +57,21 @@ export async function speakWith(c: SpeechCandidate, text: string, lang: 'he' | '
   return { bytes: new Uint8Array(await res.arrayBuffer()), mime: 'audio/mpeg', seconds: speechSeconds(text) }
 }
 
+/** Voices the OpenAI speech models offer. Older models (tts-1) lack a few; the provider's error is then shown. */
+export const SPEECH_VOICES = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse'] as const
+
+const SAMPLE_TEXT = {
+  he: 'שלום, אני העוזר שלכם. כך אני נשמע כשאני עונה על שאלה על המכירות החודש.',
+  en: 'Hello, I am your assistant. This is how I sound when I answer a question about this month’s sales.',
+}
+
+/** A short fixed sentence in the chosen voice, for the "listen" button in the AI settings. */
+export async function voiceSample(c: SpeechCandidate, voice: string, lang: 'he' | 'en', deps: SpeechDeps): Promise<SpeechResult> {
+  if (!(SPEECH_VOICES as readonly string[]).includes(voice)) throw new AiError(`Unknown voice: ${voice}`, null, false)
+  const model = { ...c.model, options: { ...(c.model.options ?? {}), voice } }
+  return speakWith({ provider: c.provider, model }, SAMPLE_TEXT[lang], lang, deps)
+}
+
 export const toBase64 = (b: Uint8Array): string => {
   let s = ''
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000))

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { canShowModule } from '../lib/permissions'
 import type { DashboardAccess } from '../types/dashboard'
-import { MODULE_REGISTRY, NAV_EXTRAS } from './registry'
+import { MODULE_REGISTRY, NAV_EXTRAS, NAV_GROUPS } from './registry'
 
 const access = (modules: DashboardAccess['modules']): DashboardAccess => ({
   userId: 'u', modules, companies: ['pupik'], agents: null, defaultModule: 'oversite', active: true,
@@ -11,7 +11,7 @@ const access = (modules: DashboardAccess['modules']): DashboardAccess => ({
 
 describe('page permissions', () => {
   it('every sidebar page that is not super-admin-only is a grantable module of the same section', () => {
-    for (const x of NAV_EXTRAS.filter(e => !e.superAdminOnly)) {
+    for (const x of NAV_EXTRAS.filter(e => !e.superAdminOnly && !e.follows)) {
       const m = MODULE_REGISTRY.find(r => r.id === x.id)
       expect(m, `${x.id} is in the sidebar but not in MODULE_REGISTRY, so it could not be granted`).toBeTruthy()
       expect(m?.section).toBe(x.section)
@@ -35,6 +35,12 @@ describe('page permissions', () => {
     expect(exp.length).toBe(3)
     expect(exp.every(e => e.superAdminOnly)).toBe(true)
     expect(MODULE_REGISTRY.some(m => (m.id as string) === 'grp_expenses' || m.group === 'grp_expenses')).toBe(false)
+  })
+  it('Items is a group of three pages in Operations, all opened by the one Items grant', () => {
+    const items = NAV_EXTRAS.filter(e => e.group === 'grp_items')
+    expect(items.map(e => e.path)).toEqual(['/items', '/items/category-control', '/items/no-category'])
+    expect(items.every(e => e.section === 'operations' && (e.follows ?? e.id) === 'items_index')).toBe(true)
+    expect(NAV_GROUPS).toContainEqual({ id: 'grp_items', section: 'operations' })
   })
   it('the AI assistant is its own grant: not given by other pages, and never a landing module', () => {
     expect(canShowModule(access(['rnd_year', 'oversite']), 'ai_assistant')).toBe(false)
