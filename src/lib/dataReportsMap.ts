@@ -6,6 +6,8 @@
  * page's functions read). When a sync file pattern or a page changes, update this file; the unit test checks that every
  * report named below exists and that every dashboard item has at least one source.
  *
+ * 2026-12-31: reports 854, 887 and 888 rechecked against the live sales query and the sync log (the other links were not).
+ *
  * `confirm` marks a link that is NOT proven by the code (a best reading): the page shows it as "to confirm".
  */
 
@@ -74,19 +76,17 @@ export const ERP_REPORTS: ErpReport[] = [
     id: '854', file: '854<company>.xls', companies: ALL,
     name: { en: 'Agent month sales (same columns as 891, lines marked "agent month sales")', he: 'מכירות סוכן לחודש (אותן עמודות כמו 891, השורות מסומנות כמכירות סוכן)' },
     table: 'sales_lines (line_source 854)',
-    confirm: { en: 'Is this export still produced, and for which companies? The code reads it but no doc says it is current.', he: 'האם הייצוא עדיין רץ ולאילו חברות? הקוד קורא אותו אך אין מסמך שמאשר שהוא עדכני.' },
+    confirm: { en: 'The lines are loaded, but the Sales page does not count them. Is this report still needed?', he: 'השורות נטענות, אך עמוד המכירות לא סופר אותן. האם הדוח עדיין נחוץ?' },
   },
   {
-    id: '887', file: '887<company>.xls', companies: ALL,
-    name: { en: 'External sales (same columns as 891, lines marked "external sale")', he: 'מכירות חיצוניות (אותן עמודות כמו 891, השורות מסומנות כמכירה חיצונית)' },
-    table: 'sales_lines (line_source 887)',
-    confirm: { en: 'Is this export still produced, and for which companies?', he: 'האם הייצוא עדיין רץ ולאילו חברות?' },
+    id: '887', file: '887<company>.xls', companies: PMG,
+    name: { en: 'External sales export. The file has no date column, so the dashboard loads no lines from it', he: 'ייצוא מכירות חיצוניות. בקובץ אין עמודת תאריך, ולכן הדשבורד לא טוען ממנו שורות' },
+    table: '—',
   },
   {
-    id: '888', file: '888<company>.xls', companies: ALL,
-    name: { en: 'Sales between group companies (same columns as 891, marked "intercompany")', he: 'מכירות בין חברות הקבוצה (אותן עמודות כמו 891, מסומן בין-חברתי)' },
-    table: 'sales_lines (line_source 888)',
-    confirm: { en: 'Is this export still produced, and for which companies?', he: 'האם הייצוא עדיין רץ ולאילו חברות?' },
+    id: '888', file: '888<company>.xls', companies: PMG,
+    name: { en: 'Sales between group companies export. The file has no date column, so the dashboard loads no lines from it', he: 'ייצוא מכירות בין חברות הקבוצה. בקובץ אין עמודת תאריך, ולכן הדשבורד לא טוען ממנו שורות' },
+    table: '—',
   },
   {
     id: '855', file: '855PUP.xls / 855MT.xls  (closed years: rep855<company><year>.xls)', companies: PM,
@@ -294,9 +294,6 @@ export const DATA_ITEMS: DataItem[] = [
       { report: '891', role: SALES_ROLE },
       { report: '894', role: { en: 'Older months of the year', he: 'חודשים קודמים בשנה' } },
       { report: '855', role: { en: 'Credit notes that reduce the sales', he: 'זיכויים שמקטינים את המכירות' }, companies: PM, confirm: true },
-      { report: '854', role: { en: 'Lines marked agent month sales', he: 'שורות המסומנות כמכירות סוכן' }, confirm: true },
-      { report: '887', role: { en: 'Lines marked external sale', he: 'שורות המסומנות כמכירה חיצונית' }, confirm: true },
-      { report: '888', role: { en: 'Lines marked intercompany sale', he: 'שורות המסומנות כמכירה בין-חברתית' }, confirm: true },
     ],
   },
   {

@@ -63,6 +63,30 @@ export function scopeLine(companies?: string[]): string | null {
   return `COMPANIES FOR THIS QUESTION: ${companies.join(', ')} (the user ticked these; use no others). Unless the user names one of them, look in EACH of these companies, one look-up per company, and show the results side by side labelled by company (a column or heading per company). Never add figures of different companies together unless asked, and if the same client or item name appears in more than one company, show every match labelled with its company.`
 }
 
+/** How users write each company, English and Hebrew. "grow" counts only with a capital: it is also an ordinary word. */
+const COMPANY_NAMES: Array<{ id: string; label: string; re: RegExp }> = [
+  { id: 'pupik', label: 'Pupik', re: /(pupik(?!\s+group)|פופיק)/i },
+  { id: 'mt', label: 'Monkeytime', re: /(monkey\s*time|\bmt\b|מאנקי\s*טיי?ם|מונקי\s*טיי?ם|מאנקיטיים|מונקיטיים)/i },
+  { id: 'grow', label: 'Grow', re: /\bGrow\b/ },
+  { id: 'gold', label: 'Goldbug', re: /(gold\s*bug|גולדבאג)/i },
+]
+const companyLabel = (id: string) => COMPANY_NAMES.find(c => c.id === id)?.label ?? id
+
+/** Companies the question names that the user may see but did not tick, so no look-up can reach them. */
+export function untickedCompanies(question: string, ticked: string[] | undefined, allowed: unknown): string[] {
+  if (!ticked?.length || !Array.isArray(allowed)) return []
+  return COMPANY_NAMES.filter(c => allowed.includes(c.id) && !ticked.includes(c.id) && c.re.test(question)).map(c => c.id)
+}
+
+/** Written by the app itself, so it does not depend on the model remembering to say it. `covered` is empty when nothing else is answered. */
+function untickedNote(question: string, missing: string[], covered: string[]): string {
+  const out = missing.map(companyLabel), shown = covered.map(companyLabel)
+  if (/[\u0590-\u05FF]/.test(question)) {
+    return `שימו לב: ${out.join(', ')} לא מסומנת, ולכן לא בדקתי אותה.${shown.length ? ` התשובה מתייחסת רק ל-${shown.join(', ')}.` : ''} סמנו את ${out.join(', ')} ושאלו שוב.`
+  }
+  return `Note: ${out.join(' and ')} ${out.length > 1 ? 'are' : 'is'} not ticked, so I did not look ${out.length > 1 ? 'them' : 'it'} up.${shown.length ? ` This answer covers only ${shown.join(' and ')}.` : ''} Tick ${out.join(' and ')} and ask again.`
+}
+
 /** Talk mode: the answer is read aloud, so it must sound right and stay short. Overrides the table and formatting advice above. */
 export const SPOKEN_LINE = 'TALK MODE: the user is listening, not reading (often driving or walking to a client). Answer in one to three short spoken sentences with the key figure first. No tables, lists, markdown or symbols. Round numbers sensibly ("about 48 thousand shekels"), give dates as words, and say at most three items. If there is more, say so briefly and offer to go on. Reply in the language the user spoke.'
 
@@ -108,6 +132,11 @@ async function route(i: ChatInput, calls: CallLog[]): Promise<{ mode: Mode; by: 
 
 export async function runChat(i: ChatInput): Promise<ChatOutput> {
   const calls: CallLog[] = []
+  const missing = untickedCompanies(i.question, i.companies, (i.access as { companies?: unknown } | null)?.companies)
+  // Only unticked companies are named: there is nothing to look up. A model asked anyway disowns its earlier answers about them.
+  if (missing.length && !COMPANY_NAMES.some(c => i.companies?.includes(c.id) && c.re.test(i.question))) {
+    return { answer: untickedNote(i.question, missing, []), mode: 'lookup', routedBy: 'default', used: null, toolsUsed: [], calls, costUsd: 0 }
+  }
   const routed = await route(i, calls)
   let mode = routed.mode
   let by = routed.by
@@ -126,7 +155,12 @@ export async function runChat(i: ChatInput): Promise<ChatOutput> {
       : { role: 'assistant' as const, text: h.text, toolCalls: [] })),
     { role: 'user', text: i.question },
   ]
-  const system = buildSystem(i)
+  const system = [
+    buildSystem(i),
+    ...(missing.length ? [`The question names a company that is NOT ticked: ${missing.map(companyLabel).join(', ')}. You cannot look it up. Never present another company's figures as if they were its figures. The app already tells the user it is not ticked, so do not repeat that.`] : []),
+    // past look-up results are not sent back to the model, which otherwise concludes there were none
+    ...(i.history.some(h => h.role === 'assistant') ? ['Earlier answers in this conversation came from look-ups whose results are not repeated to you, and the user may have ticked other companies then. Never retract or disown an earlier answer, or say it skipped a look-up or was made up. Any figure you give now must still come from a look-up now.'] : []),
+  ].join('\n')
   const toolsUsed: string[] = []
   let used: Candidate | null = null
   let answer = ''
@@ -150,6 +184,7 @@ export async function runChat(i: ChatInput): Promise<ChatOutput> {
     break
   }
   if (!answer) answer = 'I could not finish this question. Please try asking it in a narrower way.'
+  if (missing.length) answer = `${untickedNote(i.question, missing, i.companies ?? [])}\n\n${answer}`
 
   return {
     answer, mode, routedBy: by,
