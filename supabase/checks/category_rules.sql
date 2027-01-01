@@ -268,6 +268,9 @@ begin
   end;
   r := public.get_category_rules();
   assert r->>'canApprove' = 'false' and r->>'canWrite' = 'false', r::text;
+  -- the lists are for the company's admins only
+  assert r->'update' = '[]'::jsonb and r->'proposals' = '[]'::jsonb and r->'removals' = '[]'::jsonb
+     and r->'inquiry' = '[]'::jsonb and r->'numbers' = '[]'::jsonb and r->'keeps' = '[]'::jsonb, 'plain user sees lists';
   reset role;
   set local role anon;
   begin
