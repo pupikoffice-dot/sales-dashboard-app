@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { formatCcDate, type CategoryControlData } from './categoryControl'
+import type { DropdownList } from './xlsxDropdown'
 
 /**
  * Category rules (monkeytime): update, inquiry and remove lists for companies that have a rules row.
@@ -206,12 +207,26 @@ export const NUMBERS_SHEET = 'Valid categories'
 export const INQUIRY_HEADERS = ['Item number', 'Item name', 'Stock', 'Old category', 'Category number'] as const
 export const NUMBERS_HEADERS = ['Category number', 'Category name'] as const
 
-export function buildInquirySheets(rows: InquiryRow[], numbers: NumberRow[]): { sheet: string; aoa: (string | number)[][] }[] {
-  return [
-    { sheet: INQUIRY_SHEET, aoa: [[...INQUIRY_HEADERS], ...rows.map(r => [r.sku, r.name, r.wms, r.oldCategory ?? '', ''])] },
-    { sheet: NUMBERS_SHEET, aoa: [[...NUMBERS_HEADERS], ...numbers.map(x => [x.code, x.name])] },
-  ]
+export interface InquirySheet {
+  sheet: string
+  aoa: (string | number)[][]
+  lists?: DropdownList[]
 }
+
+/** The category column offers "04 - name", so the name is seen while choosing and after. */
+export function buildInquirySheets(rows: InquiryRow[], numbers: NumberRow[]): InquirySheet[] {
+  const choices = [...numbers]
+    .sort((a, b) => Number(a.code) - Number(b.code))
+    .map(x => { const code = x.code.padStart(2, '0'); return [code, x.name, `${code} - ${x.name}`] })
+  const needs: InquirySheet = { sheet: INQUIRY_SHEET, aoa: [[...INQUIRY_HEADERS], ...rows.map(r => [r.sku, r.name, r.wms, r.oldCategory ?? '', ''])] }
+  if (rows.length && choices.length) {
+    needs.lists = [{ ref: `E2:E${rows.length + 1}`, source: `'${NUMBERS_SHEET}'!$C$2:$C$${choices.length + 1}` }]
+  }
+  return [needs, { sheet: NUMBERS_SHEET, aoa: [[...NUMBERS_HEADERS, 'Choose from list'], ...choices] }]
+}
+
+/** "04 - name", "04" and 4 all mean category 4; anything else goes on as typed and is rejected. */
+const categoryCode = (typed: string) => /^0*(\d+)\s*(?:-.*)?$/.exec(typed)?.[1] ?? typed
 
 export interface ParsedUpload {
   rows: UploadRow[]
@@ -233,7 +248,7 @@ export function parseInquiryUpload(aoa: unknown[][]): ParsedUpload {
     const sku = text(line?.[skuAt])
     if (!sku) continue
     const code = text(line?.[codeAt])
-    if (code) rows.push({ sku, code })
+    if (code) rows.push({ sku, code: categoryCode(code) })
     else blank++
   }
   return { rows, blank, error: null }

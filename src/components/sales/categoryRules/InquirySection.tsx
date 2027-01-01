@@ -38,7 +38,7 @@ export function InquirySection(p: { company: string; rows: InquiryRow[]; numbers
   const download = () => {
     const sheets = buildInquirySheets(p.rows, p.numbers)
     downloadWorkbook(
-      sheets.map((s, i) => ({ name: s.sheet, rows: s.aoa, widths: i === 0 ? [20, 50, 10, 24, 18] : [18, 30] })),
+      sheets.map((s, i) => ({ name: s.sheet, rows: s.aoa, lists: s.lists, widths: i === 0 ? [20, 50, 10, 24, 36] : [18, 30, 36] })),
       `needs_category_${p.company}_${fileDay()}.xlsx`,
     )
   }

@@ -65,6 +65,10 @@ describe('parseInquiryUpload', () => {
     expect(r.blank).toBe(1)
     expect(r.error).toBeNull()
   })
+  it('reads a dropdown choice or a zero-padded number as the plain number', () => {
+    const r = parseInquiryUpload([[...INQUIRY_HEADERS], ['A', '', 30, '', '04 - FUNKO- \u05d0\u05e0\u05d9\u05de\u05d4'], ['B', '', 30, '', '04'], ['C', '', 30, '', '17 - FUNKO-DC'], ['D', '', 30, '', 'toys']])
+    expect(r.rows.map(x => x.code)).toEqual(['4', '4', '17', 'toys'])
+  })
   it('rejects a file without the headers', () => {
     expect(parseInquiryUpload([['a', 'b']]).error).toBe('headers')
     expect(parseInquiryUpload([]).error).toBe('headers')
@@ -85,7 +89,17 @@ describe('buildInquirySheets', () => {
     const s = buildInquirySheets([{ co: 'mt', sku: '001', name: 'n', wms: 25, oldCategory: null }], [{ co: 'mt', code: '5', name: 'TOYS' }])
     expect(s.map(x => x.sheet)).toEqual(['Needs category', 'Valid categories'])
     expect(s[0].aoa).toEqual([[...INQUIRY_HEADERS], ['001', 'n', 25, '', '']])
-    expect(s[1].aoa).toEqual([[...NUMBERS_HEADERS], ['5', 'TOYS']])
+    expect(s[1].aoa).toEqual([[...NUMBERS_HEADERS, 'Choose from list'], ['05', 'TOYS', '05 - TOYS']])
+  })
+  it('lists categories in number order, two digits, and offers them in the category column', () => {
+    const row = (sku: string) => ({ co: 'mt', sku, name: 'n', wms: 25, oldCategory: null })
+    const s = buildInquirySheets([row('A'), row('B')], [{ co: 'mt', code: '17', name: 'DC' }, { co: 'mt', code: '4', name: 'ANIME' }])
+    expect(s[1].aoa.slice(1)).toEqual([['04', 'ANIME', '04 - ANIME'], ['17', 'DC', '17 - DC']])
+    expect(s[0].lists).toEqual([{ ref: 'E2:E3', source: "'Valid categories'!$C$2:$C$3" }])
+  })
+  it('adds no dropdown when there is nothing to choose from', () => {
+    expect(buildInquirySheets([], [{ co: 'mt', code: '5', name: 'TOYS' }])[0].lists).toBeUndefined()
+    expect(buildInquirySheets([{ co: 'mt', sku: 'A', name: 'n', wms: 25, oldCategory: null }], [])[0].lists).toBeUndefined()
   })
   it('uses the headers the spec names', () => {
     expect([...INQUIRY_HEADERS]).toEqual(['Item number', 'Item name', 'Stock', 'Old category', 'Category number'])

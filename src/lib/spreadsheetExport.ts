@@ -11,6 +11,7 @@ if (typeof window !== 'undefined') {
   else setTimeout(warm, 8000)
 }
 import { isMonthlyDualTable } from './tablePieExtract'
+import { addDropdowns, type DropdownList } from './xlsxDropdown'
 
 function cleanCellText(el: Element): string {
   const clone = el.cloneNode(true) as Element
@@ -151,6 +152,18 @@ export interface WorkbookSheet {
   widths?: number[]
   /** Freeze the header row and filter every column (optional; for long lists). */
   headerFilter?: boolean
+  /** Dropdown lists on cells of this sheet. */
+  lists?: DropdownList[]
+}
+
+function saveBytes(bytes: Uint8Array, filename: string): void {
+  const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 export function downloadWorkbook(
@@ -170,7 +183,13 @@ export function downloadWorkbook(
       XLSX.utils.book_append_sheet(wb, ws, sheet.name.slice(0, 31))
     }
     if (!wb.SheetNames.length) return
-    XLSX.writeFile(wb, filename)
+    const written = sheets.filter(sheet => sheet.rows.length)
+    if (!written.some(sheet => sheet.lists?.length)) {
+      XLSX.writeFile(wb, filename)
+      return
+    }
+    const bytes = new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer)
+    saveBytes(addDropdowns(XLSX, bytes, written.map(sheet => sheet.lists)), filename)
   })
 }
 
